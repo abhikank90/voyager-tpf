@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Fuller descriptive statistics and paper tables in `scripts/paper_numbers.py`
+  (with new pure functions in `scripts/paper_stats.py`): per-arm descriptives,
+  median/mean difference bootstrap CIs, extra Wilcoxon fields
+  (`n_nonzero`, `p_method`, `zstatistic`), proportion `k`/`n`/Wilson CIs, a new
+  `rows/descriptives` block, and the generated `results/v1.5/paper_tables.md` and
+  `results/v1.5/figure_data/`. No confirmatory test, pass flag or previously
+  reported number changed.
+
 ## [1.5.1] - 2026-11-21
 
 ### Added

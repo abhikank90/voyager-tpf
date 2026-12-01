@@ -280,6 +280,8 @@ def test_h4_controls_report_sessions_and_queries():
     assert controls["spurious_sessions"] == 2
     assert controls["spurious_queries"] == 1  # only CTL-01 fired
     assert controls["per_type_fires"] == {"location_mismatch": 2}
+    assert controls["spurious_sessions_wilson"] is not None
+    assert controls["spurious_queries_wilson"] is not None
     assert controls["pass"] is False
 
 
@@ -340,6 +342,9 @@ def test_h4_recall_gain_fp_cost_and_detector(tmp_path):
     assert row["fp_rerun_cost_usd"]["total"] == pytest.approx(0.30)
     assert row["fp_rerun_cost_usd"]["no_resolver_count"] == 0
     assert row["detector_cost_usd"] == pytest.approx(0.05)
+    assert row["self_consistency"] == pytest.approx(1.0)
+    assert row["self_consistency_k"] == 3 and row["self_consistency_n"] == 3
+    assert row["self_consistency_wilson"] is not None
     assert row["rules"]["controls"]["spurious_sessions"] == 0
     assert row["rules"]["controls"]["pass"] is True
 
@@ -477,3 +482,189 @@ def test_json_deterministic(tmp_path):
     a = pn.build_report(tmp_path, allow_missing=True)[0]
     b = pn.build_report(tmp_path, allow_missing=True)[0]
     assert json.dumps(a, indent=2, sort_keys=True) == json.dumps(b, indent=2, sort_keys=True)
+
+
+# ── Fuller statistics: extra fields on the existing rows ─────────────────────
+
+def test_h1_tests_carry_full_statistics(tmp_path):
+    syn, real = [], []
+    for q in ("SYN-01", "SYN-02", "SYN-03"):
+        for r in (1, 2, 3):
+            syn.append(_session(q, "targeted", r, final=0))
+            syn.append(_session(q, "baseline", r, final=2))
+            syn.append(_session(q, "broadcast", r, final=3))
+    for q in ("REAL-01", "REAL-02"):
+        real.append(_session(q, "targeted", 1, final=0))
+        real.append(_session(q, "baseline", 1, final=1))
+        real.append(_session(q, "broadcast", 1, final=2))
+    row = pn.row_h1(tmp_path, {"synthetic": syn, "real": real}, allow_missing=True)
+    for key in ("h1_a_synthetic", "h1_c_synthetic", "h1_a_real", "h1_c_real"):
+        t = row["tests"][key]
+        for field in ("n_nonzero", "p_method", "zstatistic", "holm_p",
+                      "median_diff_ci95", "mean_diff", "mean_diff_ci95", "arms"):
+            assert field in t, (key, field)
+        assert t["n_nonzero"] == t["n"] - t["n_zero"]
+        assert t["holm_p"] == row["holm"][key]
+        assert "targeted" in t["arms"]
+    # h1_c_cost gained a two-sided CI and arms.
+    assert "ci95" in row["h1_c_cost"]["synthetic"]
+    assert set(row["h1_c_cost"]["synthetic"]["arms"]) == {"targeted", "broadcast"}
+
+
+def test_h1b_tests_have_ci_and_arms(tmp_path):
+    syn = []
+    for q in ("SYN-01", "SYN-02"):
+        for r in (1, 2):
+            syn.append(_session(q, "targeted", r, final=0))
+            syn.append(_session(q, "full_rerun", r, final=1))
+    row = pn.row_h1b(tmp_path, {"synthetic": syn}, allow_missing=True)
+    for label in ("final_conflicts", "introductions", "reopened", "invocations",
+                  "cost_usd"):
+        t = row["tests"][label]
+        assert "ci95" in t and len(t["ci95"]) == 2
+        assert set(t["arms"]) == {"targeted", "full_rerun"}
+
+
+def test_h1d_cost_has_arms_and_relative_pct(tmp_path):
+    syn = []
+    for q in ("SYN-01", "SYN-02"):
+        for r in (1, 2):
+            syn.append(_session(q, "targeted", r, cost=0.30))
+            syn.append(_session(q, "baseline", r, cost=0.20))
+    row = pn.row_h1d(tmp_path, {"synthetic": syn}, allow_missing=True)
+    c = row["cost"]
+    assert set(c["arms"]) == {"targeted", "baseline"}
+    assert c["relative_pct"] == pytest.approx(50.0)  # 0.10 / 0.20 × 100
+
+
+def test_h5_tests_carry_full_statistics(tmp_path):
+    syn = []
+    for q in ("SYN-01", "SYN-02"):
+        for r in (1, 2):
+            syn.append(_session(q, "two_way", r, final=1,
+                                lifecycle=[_lifecycle_entry("a", "reopened")]))
+            syn.append(_session(q, "targeted", r, final=0,
+                                lifecycle=[_lifecycle_entry("a", "resolved")]))
+    row = pn.row_h5(tmp_path, {"synthetic": syn}, allow_missing=True)
+    t = row["tests"]["reopened"]
+    for field in ("statistic", "n_zero", "n_nonzero", "p_method", "zstatistic",
+                  "rank_biserial", "median_diff_ci95", "arms"):
+        assert field in t
+    assert set(t["arms"]) == {"two_way", "targeted"}
+    assert row["final_conflicts_medians"] == {"two_way": 1, "targeted": 0}
+
+
+# ── Proportions now carry k, n and a Wilson CI ───────────────────────────────
+
+def test_h2c_reports_k_n_and_wilson(tmp_path):
+    author = [
+        {"plan_id": "p1", "D1_temporal": "P", "D2_budget": "P", "D3_preference": "P",
+         "D4_logistics": "P", "fully_coherent": "Y", "notes": ""},
+        {"plan_id": "p2", "D1_temporal": "F", "D2_budget": "P", "D3_preference": "P",
+         "D4_logistics": "P", "fully_coherent": "N", "notes": ""},
+        {"plan_id": "p3", "D1_temporal": "U", "D2_budget": "P", "D3_preference": "P",
+         "D4_logistics": "P", "fully_coherent": "Y", "notes": ""},
+    ]
+    rater = [
+        {"plan_id": "p1", "D1_temporal": "P", "D2_budget": "P", "D3_preference": "P",
+         "D4_logistics": "P", "fully_coherent": "Y", "notes": ""},
+    ]
+    _write_h2c(tmp_path, author, rater)
+    row = pn.row_h2c(tmp_path, allow_missing=True)
+    assert row["fully_coherent_k"] == 1 and row["fully_coherent_n"] == 2
+    assert row["fully_coherent_wilson"] is not None
+    ph = row["post_hoc_sensitivity"]
+    assert ph["fully_coherent_k_excluding_d1"] == 3
+    assert ph["fully_coherent_n_excluding_d1"] == 3
+    assert ph["fully_coherent_wilson_excluding_d1"] is not None
+
+
+def test_h3a_reports_wilson(tmp_path):
+    real = []
+    for q in ("REAL-01", "REAL-02"):
+        for r in (1, 2, 3):
+            real.append(_session(q, "targeted", r, r1_types=["location_mismatch"],
+                                 recipients=["hotel"], r2=("hotel",), r3=()))
+    row = pn.row_h3a(tmp_path, {"real": real}, allow_missing=True)
+    assert row["pairs"] == 2 and row["exact"] == 2
+    assert row["wilson"] is not None and row["wilson"][0] == 1.0
+
+
+# ── Descriptives row and paper-ready outputs ─────────────────────────────────
+
+def _write_minimal_runs(tmp_path):
+    for name in ("synthetic", "control", "real"):
+        (tmp_path / "runs" / name).mkdir(parents=True)
+    (tmp_path / "query_manifest.csv").write_text(
+        "query_id,pair_id,set,gold_conflicts\n"
+        "SYN-01,P01,synthetic,location_mismatch\n")
+    syn = []
+    for r in (1, 2):
+        syn.append(_session("SYN-01", "targeted", r, final=0,
+                            nodes={"collaboration_hub_1": 1.0}, r3=("hotel",)))
+        syn.append(_session("SYN-01", "baseline", r, final=2))
+    (tmp_path / "runs" / "synthetic" / "sessions.jsonl").write_text(
+        "\n".join(json.dumps(s) for s in syn) + "\n")
+    (tmp_path / "runs" / "control" / "sessions.jsonl").write_text("")
+    (tmp_path / "runs" / "real" / "sessions.jsonl").write_text(
+        json.dumps(_session("SYN-01", "targeted", 1, final=0)) + "\n")
+
+
+def test_descriptives_row(tmp_path):
+    _write_minimal_runs(tmp_path)
+    doc, _ = pn.build_report(tmp_path, allow_missing=True)
+    d = doc["rows"]["descriptives"]
+    assert d["status"] == "ok"
+    e = d["sets"]["synthetic"]["targeted"]
+    assert e["n_queries"] == 1 and e["n_sessions"] == 2
+    assert e["final_conflicts"]["n"] == 1
+    assert e["r3_used_share"] == pytest.approx(1.0)
+    assert "per_query" in e and "SYN-01" in e["per_query"]
+    assert "pass" not in e
+    pvb = d["sets"]["synthetic"]["paired_vs_baseline"]
+    assert pvb["targeted"]["final_conflicts"]["mean_diff"] == pytest.approx(-2.0)
+    assert pvb["targeted"]["cost_usd"]["mean_diff"] == pytest.approx(0.0)
+    assert pvb["targeted"]["mean_invocations"] == pytest.approx(5.0)
+
+
+def test_figure_csv_from_doc(tmp_path):
+    _write_minimal_runs(tmp_path)
+    doc, _ = pn.build_report(tmp_path, allow_missing=True)
+    text = pn.build_figure_csv(doc)
+    assert "\r" not in text
+    lines = text.splitlines()
+    assert lines[0] == ("set,query,condition,final_conflicts,introductions,reopened,"
+                        "invocations,cost_usd,wall_s")
+    assert any(line.startswith("synthetic,SYN-01,targeted,") for line in lines[1:])
+
+
+def test_paired_vs_baseline_csv_from_doc(tmp_path):
+    _write_minimal_runs(tmp_path)
+    doc, _ = pn.build_report(tmp_path, allow_missing=True)
+    text = pn.build_paired_vs_baseline_csv(doc)
+    assert "\r" not in text
+    lines = text.splitlines()
+    assert lines[0] == "set,condition,metric,mean_diff,ci_lo,ci_hi,mean_invocations"
+    assert any(line.startswith("synthetic,targeted,final_conflicts,")
+               for line in lines[1:])
+    assert any(line.startswith("synthetic,targeted,cost_usd,") for line in lines[1:])
+
+
+def test_final_conflicts_distribution_csv_from_doc(tmp_path):
+    _write_minimal_runs(tmp_path)
+    doc, _ = pn.build_report(tmp_path, allow_missing=True)
+    text = pn.build_final_conflicts_distribution_csv(doc)
+    assert "\r" not in text
+    lines = text.splitlines()
+    assert lines[0] == "set,condition,n0,n1,n2,n3plus,n_queries"
+    assert "synthetic,targeted,1,0,0,0,1" in lines[1:]
+    assert "synthetic,baseline,0,0,1,0,1" in lines[1:]
+
+
+def test_paper_tables_from_doc(tmp_path):
+    _write_minimal_runs(tmp_path)
+    doc, _ = pn.build_report(tmp_path, allow_missing=True)
+    text = pn.build_paper_tables(doc)
+    assert "## Table A" in text
+    assert "## Table B — per-condition descriptives, synthetic" in text
+    assert "## Table C — per-condition descriptives, live flights with sandbox hotel inventory" in text

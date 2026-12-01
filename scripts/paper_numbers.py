@@ -25,8 +25,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from scripts.paper_stats import (
     bootstrap_mean_diff,
+    bootstrap_median_diff,
     cohen_kappa,
     cv,
+    describe,
     holm,
     median_paired_diff,
     percent_agreement,
@@ -268,14 +270,25 @@ def row_h1(root: Path, sessions: dict[str, list[dict]], allow_missing: bool) -> 
                 continue
             res = wilcoxon_pratt(x, y, alternative="less")
             pvals[key] = res.p
+            mean_est, mean_lo, mean_hi = bootstrap_mean_diff(x, y, sided="two")
+            _, med_lo, med_hi = bootstrap_median_diff(x, y)
             out["tests"][key] = {
                 "statistic": res.statistic, "p": res.p, "n": res.n, "n_zero": res.n_zero,
-                "all_zero": res.all_zero, "queries": queries,
+                "n_nonzero": res.n_nonzero, "all_zero": res.all_zero,
+                "p_method": res.p_method, "zstatistic": res.zstatistic,
+                "queries": queries,
                 "median_paired_diff": median_paired_diff(x, y),
+                "median_diff_ci95": [med_lo, med_hi],
+                "mean_diff": mean_est, "mean_diff_ci95": [mean_lo, mean_hi],
                 "rank_biserial": rank_biserial(x, y),
+                "arms": {"targeted": describe(x), label: describe(y)},
                 "sources": [f"runs/{set_name}/sessions.jsonl"],
             }
     out["holm"] = holm(pvals) if pvals else None
+    if out["holm"] is not None:
+        for key, test in out["tests"].items():
+            if key in out["holm"]:
+                test["holm_p"] = out["holm"][key]
 
     # H1c's hypothesis text also says "at equal or lower cost"; the §9 table
     # operationalised only the conflict test, so the cost half is a descriptive
@@ -298,9 +311,12 @@ def row_h1(root: Path, sessions: dict[str, list[dict]], allow_missing: bool) -> 
             out["h1_c_cost"][set_name] = _no_data([f"runs/{set_name}/sessions.jsonl"])
             continue
         est, _, upper = bootstrap_mean_diff(x, y, sided="upper")
+        _, lo, hi = bootstrap_mean_diff(x, y, sided="two")
         out["h1_c_cost"][set_name] = {
-            "estimate": est, "upper": upper, "equal_or_lower": upper <= 0,
+            "estimate": est, "upper": upper, "ci95": [lo, hi],
+            "equal_or_lower": upper <= 0,
             "n": len(queries), "queries": queries,
+            "arms": {"targeted": describe(x), "broadcast": describe(y)},
             "sources": [f"runs/{set_name}/sessions.jsonl"],
         }
     return out
@@ -322,9 +338,13 @@ def row_h1b(root: Path, sessions: dict[str, list[dict]], allow_missing: bool) ->
         out["tests"]["final_conflicts"] = _no_data(["runs/synthetic/sessions.jsonl"])
     else:
         est, _, upper = bootstrap_mean_diff(x, y, sided="upper")
+        _, lo, hi = bootstrap_mean_diff(x, y, sided="two")
         out["tests"]["final_conflicts"] = {
-            "estimate": est, "upper": upper, "margin": 0.1, "pass": upper < 0.1,
-            "queries": queries, "sources": ["runs/synthetic/sessions.jsonl"],
+            "estimate": est, "upper": upper, "ci95": [lo, hi],
+            "margin": 0.1, "pass": upper < 0.1,
+            "queries": queries,
+            "arms": {"targeted": describe(x), "full_rerun": describe(y)},
+            "sources": ["runs/synthetic/sessions.jsonl"],
         }
     for label, metric in (("introductions", introductions), ("reopened", reopened),
                           ("invocations", invocations), ("cost_usd", cost_usd)):
@@ -335,9 +355,12 @@ def row_h1b(root: Path, sessions: dict[str, list[dict]], allow_missing: bool) ->
             out["tests"][label] = _no_data(["runs/synthetic/sessions.jsonl"])
             continue
         e, _, u = bootstrap_mean_diff(tx, fy, sided="upper")
+        _, lo, hi = bootstrap_mean_diff(tx, fy, sided="two")
         out["tests"][label] = {
-            "estimate": e, "upper": u, "pass": u < 0,
-            "queries": queries, "sources": ["runs/synthetic/sessions.jsonl"],
+            "estimate": e, "upper": u, "ci95": [lo, hi], "pass": u < 0,
+            "queries": queries,
+            "arms": {"targeted": describe(tx), "full_rerun": describe(fy)},
+            "sources": ["runs/synthetic/sessions.jsonl"],
         }
     return out
 
@@ -357,8 +380,12 @@ def row_h1d(root: Path, sessions: dict[str, list[dict]], allow_missing: bool) ->
         out["cost"] = _no_data(["runs/synthetic/sessions.jsonl"])
     else:
         est, lo, hi = bootstrap_mean_diff(x, y, sided="two")
+        baseline_mean = (sum(y) / len(y)) if y else 0.0
         out["cost"] = {
-            "estimate": est, "lo": lo, "hi": hi, "queries": queries,
+            "estimate": est, "lo": lo, "hi": hi,
+            "relative_pct": (est / baseline_mean * 100.0) if baseline_mean else None,
+            "arms": {"targeted": describe(x), "baseline": describe(y)},
+            "queries": queries,
             "includes_zero_or_below": lo <= 0,
             "sources": ["runs/synthetic/sessions.jsonl"],
         }
@@ -479,11 +506,13 @@ def row_h2c(root: Path, allow_missing: bool) -> dict:
         rounds["combined"]["contingency_triggered"] = contingency(rounds["combined"]["double_scored"])
 
     # Post hoc (not pre-registered): the H2c verdict's dependence on D1.
+    excl_d1_k = len([r for r in author
+                     if not any(r.get(d) == "F" for d in H2C_DIMENSIONS[1:])])
     post_hoc = {
-        "fully_coherent_rate_excluding_d1": (
-            len([r for r in author
-                 if not any(r.get(d) == "F" for d in H2C_DIMENSIONS[1:])]) / len(author)
-        ) if author else None,
+        "fully_coherent_rate_excluding_d1": (excl_d1_k / len(author)) if author else None,
+        "fully_coherent_k_excluding_d1": excl_d1_k if author else None,
+        "fully_coherent_n_excluding_d1": len(author) if author else None,
+        "fully_coherent_wilson_excluding_d1": wilson(excl_d1_k, len(author)) if author else None,
         "f_counts": {d: sum(1 for r in author if r.get(d) == "F") for d in H2C_DIMENSIONS},
     }
 
@@ -495,6 +524,8 @@ def row_h2c(root: Path, allow_missing: bool) -> dict:
                   "post_hoc_sensitivity is post hoc (excluding D1, per-dimension F counts)",
         "author_n": len(author), "assessable_n": len(a_assess),
         "fully_coherent_rate": rate, "threshold": 0.90,
+        "fully_coherent_k": fully, "fully_coherent_n": len(a_assess),
+        "fully_coherent_wilson": wilson(fully, len(a_assess)) if a_assess else None,
         "pass": rate is not None and rate >= 0.90,
         "u_rate": u_rate, "u_as_coherent": u_as_coherent,
         "rounds": rounds,
@@ -545,6 +576,7 @@ def row_h3a(root: Path, sessions: dict[str, list[dict]], allow_missing: bool) ->
                   "round_1_message_recipients, re-run sets and the final lifecycle set",
         "pairs": total, "exact": matched, "mismatched": mismatches,
         "exact_pct": (matched / total) if total else None,
+        "wilson": wilson(matched, total) if total else None,
         "pass": total > 0 and matched == total,
         "sources": ["runs/real/sessions.jsonl"],
     }
@@ -689,6 +721,8 @@ def row_h4(root: Path, manifest, sessions: dict[str, list[dict]], allow_missing:
         "method": "H4 synthetic: majority vote of R1 rule types across all conditions "
                   "and runs (R1 precedes refinement, so it is condition-independent)",
         "rules": {}, "llm": {}, "self_consistency": None,
+        "self_consistency_k": None, "self_consistency_n": None,
+        "self_consistency_wilson": None,
         "recall_gain": {}, "fp_rerun_cost_usd": None, "detector_cost_usd": None,
     }
 
@@ -713,11 +747,16 @@ def row_h4(root: Path, manifest, sessions: dict[str, list[dict]], allow_missing:
         spurious_sessions = sum(1 for s in control_sessions if s.get("round_1_conflict_types"))
         fired_queries = {session_key(s)[0] for s in control_sessions
                          if s.get("round_1_conflict_types")}
+        control_queries = len({session_key(s)[0] for s in control_sessions})
         out["rules"]["controls"] = {
             "spurious_sessions": spurious_sessions,
             "spurious_queries": len(fired_queries),
             "n_sessions": len(control_sessions),
-            "n_queries": len({session_key(s)[0] for s in control_sessions}),
+            "n_queries": control_queries,
+            "spurious_sessions_wilson": (wilson(spurious_sessions, len(control_sessions))
+                                         if control_sessions else None),
+            "spurious_queries_wilson": (wilson(len(fired_queries), control_queries)
+                                        if control_queries else None),
             "per_type_fires": dict(sorted(fire_counts.items())),
             "pass": spurious_sessions == 0,
         }
@@ -759,6 +798,10 @@ def row_h4(root: Path, manifest, sessions: dict[str, list[dict]], allow_missing:
         validated_lists[label] = valid_list
         if label == "isolation":
             out["self_consistency"] = (consistent / consistency_total) if consistency_total else None
+            out["self_consistency_k"] = consistent
+            out["self_consistency_n"] = consistency_total
+            out["self_consistency_wilson"] = (wilson(consistent, consistency_total)
+                                              if consistency_total else None)
 
     # Recall gain: isolation = recall(LLM run 1) − recall(rules);
     # shipped = recall(rules ∪ validated) − recall(rules) (only validated candidates route).
@@ -838,13 +881,113 @@ def row_h5(root: Path, sessions: dict[str, list[dict]], allow_missing: bool) -> 
             out["tests"][label] = _no_data(["runs/synthetic/sessions.jsonl"])
             continue
         res = wilcoxon_pratt(x, y, alternative="greater")
+        _, med_lo, med_hi = bootstrap_median_diff(x, y)
         out["tests"][label] = {
-            "p": res.p, "n": res.n, "queries": queries,
+            "statistic": res.statistic, "p": res.p, "n": res.n, "n_zero": res.n_zero,
+            "n_nonzero": res.n_nonzero, "p_method": res.p_method,
+            "zstatistic": res.zstatistic, "queries": queries,
             "median_paired_diff": median_paired_diff(x, y),
+            "median_diff_ci95": [med_lo, med_hi],
+            "rank_biserial": rank_biserial(x, y),
+            "arms": {"two_way": describe(x), "targeted": describe(y)},
         }
     tx, gx, _ = pair_queries(two, targeted)
     out["final_conflicts_not_lower"] = median(tx) >= median(gx) if tx else None
+    out["final_conflicts_medians"] = (
+        {"two_way": median(tx), "targeted": median(gx)} if tx else None
+    )
     out["sources"] = ["runs/synthetic/sessions.jsonl"]
+    return out
+
+
+DESCRIPTIVE_METRICS = {
+    "final_conflicts": final_conflicts,
+    "introductions": introductions,
+    "reopened": reopened,
+    "invocations": invocations,
+    "hub_calls": hub_calls,
+    "cost_usd": cost_usd,
+    "wall_s": wall_s,
+}
+
+
+def row_descriptives(root: Path, sessions: dict[str, list[dict]], allow_missing: bool) -> dict:
+    """Per-condition descriptive tables (no test, no pass flag; protocol §7 metrics).
+
+    Descriptive only, so no new confirmatory claim: each set × condition gets the query
+    and session counts, the mean R1 conflicts per session, the share of sessions that used
+    R3, and ``describe()`` of the per-query values (same median-across-runs aggregation as
+    the H1 rows) for the §7 metrics. Each set also carries ``paired_vs_baseline``: the
+    mean paired per-query difference vs baseline for final_conflicts and cost_usd with a
+    two-sided 95% paired bootstrap CI, plus the condition's mean invocations. The per-query
+    values are embedded so the paper tables and figure CSVs can be rebuilt from the JSON
+    alone.
+    """
+    missing = [f"runs/{n}/sessions.jsonl" for n in ("synthetic", "real")
+               if sessions.get(n) is None]
+    if missing:
+        return _missing(missing)
+    out = {
+        "status": "ok",
+        "method": "Descriptive only (no hypothesis test, no pass flag): per-condition "
+                  "summaries of the §7 metrics. Per-query values use the same median-"
+                  "across-runs aggregation as the H1 rows; real uses run_index 1 "
+                  "(real_primary). r3_used_share is the share of sessions. "
+                  "paired_vs_baseline is the two-sided 95% paired bootstrap of the mean "
+                  "per-query difference (condition − baseline).",
+        "sets": {},
+    }
+    for set_name in ("synthetic", "real"):
+        sess = sessions.get(set_name) or []
+        if set_name == "real":
+            sess = real_primary(sess)
+        conditions = {}
+        per_query_by_condition: dict[str, dict] = {}
+        for condition in CONDITIONS:
+            rows = _sessions_by_condition(sess, condition)
+            if not rows:
+                conditions[condition] = _no_data([f"runs/{set_name}/sessions.jsonl"])
+                continue
+            query_ids = sorted({session_key(s)[0] for s in rows})
+            per_query_values = {
+                name: per_query(rows, metric) for name, metric in DESCRIPTIVE_METRICS.items()
+            }
+            per_query_by_condition[condition] = per_query_values
+            r1_counts = [len(r1_lifecycle(s)) for s in rows]
+            entry = {
+                "n_queries": len(query_ids),
+                "n_sessions": len(rows),
+                "mean_r1_conflicts_per_session": sum(r1_counts) / len(r1_counts),
+                "r3_used_share": sum(1 for s in rows if r3_used(s)) / len(rows),
+            }
+            for name, values in per_query_values.items():
+                entry[name] = describe(list(values.values()))
+            entry["per_query"] = {
+                q: {name: values.get(q) for name, values in per_query_values.items()}
+                for q in query_ids
+            }
+            conditions[condition] = entry
+
+        paired = {}
+        baseline_pq = per_query_by_condition.get("baseline")
+        if baseline_pq is not None:
+            for condition in CONDITIONS:
+                if condition == "baseline":
+                    continue
+                cond_pq = per_query_by_condition.get(condition)
+                if cond_pq is None:
+                    continue
+                entry = {}
+                for metric in ("final_conflicts", "cost_usd"):
+                    x, y, _ = pair_queries(cond_pq[metric], baseline_pq[metric])
+                    if not x:
+                        continue
+                    est, lo, hi = bootstrap_mean_diff(x, y, sided="two")
+                    entry[metric] = {"mean_diff": est, "ci_lo": lo, "ci_hi": hi}
+                entry["mean_invocations"] = (conditions[condition].get("invocations") or {}).get("mean")
+                paired[condition] = entry
+        conditions["paired_vs_baseline"] = paired
+        out["sets"][set_name] = conditions
     return out
 
 
@@ -1019,6 +1162,7 @@ def build_report(root: Path, allow_missing: bool) -> tuple[dict, list[str]]:
         "H4": row_h4(root, manifest, sessions, allow_missing),
         "H5": row_h5(root, sessions, allow_missing),
         "rq4_gold_agreement": row_rq4_gold_agreement(root, allow_missing),
+        "descriptives": row_descriptives(root, sessions, allow_missing),
     }
 
     mm_diffs = load_model_manifest_diffs(root)
@@ -1051,6 +1195,337 @@ def _md_table(doc: dict) -> str:
     return "\n".join(lines)
 
 
+# ── Paper-ready tables and figure data (from the JSON document only) ──────────
+
+DASH = "—"
+
+
+def _fmt_p(p) -> str:
+    if p is None:
+        return DASH
+    if p < 0.001:
+        return "< 0.001"
+    return f"{p:.3f}"
+
+
+def _fmt_num(x, dec: int = 2) -> str:
+    if x is None:
+        return DASH
+    if float(x).is_integer():
+        return str(int(x))
+    return f"{x:.{dec}f}"
+
+
+def _fmt_cost(x) -> str:
+    return DASH if x is None else f"{x:.4f}"
+
+
+def _fmt_ci(pair, dec: int = 2) -> str:
+    if pair is None or pair[0] is None:
+        return DASH
+    return f"[{_fmt_num(pair[0], dec)}, {_fmt_num(pair[1], dec)}]"
+
+
+def _fmt_desc(desc: dict, dec: int = 2) -> str:
+    if not desc or desc.get("n") in (None, 0):
+        return DASH
+    median = _fmt_num(desc["median"], dec)
+    q1 = _fmt_num(desc["q1"], dec)
+    q3 = _fmt_num(desc["q3"], dec)
+    mean = _fmt_num(desc["mean"], dec)
+    sd = DASH if desc["sd"] is None else _fmt_num(desc["sd"], dec)
+    return f"{median} [{q1}, {q3}] ({mean} ({sd}))"
+
+
+def _fmt_pct(wilson) -> str:
+    if wilson is None:
+        return DASH
+    p, lo, hi = wilson
+    return f"{100 * p:.1f}% [{100 * lo:.1f}, {100 * hi:.1f}]"
+
+
+def _md_rows(header, rows) -> str:
+    lines = ["| " + " | ".join(header) + " |",
+             "|" + "|".join(["---"] * len(header)) + "|"]
+    for r in rows:
+        lines.append("| " + " | ".join(str(c) for c in r) + " |")
+    return "\n".join(lines)
+
+
+def _table_a_rows(doc) -> list:
+    rows = doc["rows"]
+    h1 = rows.get("H1a_H1c", {})
+    h1b = rows.get("H1b", {})
+    h1d = rows.get("H1d", {})
+    h2a = rows.get("H2a", {})
+    h2b = rows.get("H2b", {})
+    h2c = rows.get("H2c", {})
+    h3a = rows.get("H3a", {})
+    h3b = rows.get("H3b", {})
+    h4 = rows.get("H4", {})
+    h5 = rows.get("H5", {})
+    billing = doc["header"].get("billing", {})
+    out: list = []
+
+    for key, hyp, other in (("h1_a_synthetic", "H1a", "baseline"),
+                            ("h1_a_real", "H1a", "baseline"),
+                            ("h1_c_synthetic", "H1c", "broadcast"),
+                            ("h1_c_real", "H1c", "broadcast")):
+        t = h1.get("tests", {}).get(key, {})
+        if not t or "status" in t:
+            continue
+        setname = "synthetic" if key.endswith("synthetic") else "real"
+        holm = t.get("holm_p")
+        verdict = ("pass (Holm p < 0.05)" if holm is not None and holm < 0.05
+                   else "not significant")
+        effect = (f"median {_fmt_num(t.get('median_paired_diff'))} "
+                  f"{_fmt_ci(t.get('median_diff_ci95'))}; "
+                  f"rank-biserial {_fmt_num(t.get('rank_biserial'))}")
+        out.append([hyp, setname, f"targeted vs {other} (final_conflicts)",
+                    f"{t.get('n')} ({t.get('n_nonzero')})",
+                    "Wilcoxon signed-rank (Pratt), one-sided less",
+                    _fmt_num(t.get("statistic")), _fmt_p(t.get("p")), _fmt_p(holm),
+                    effect, verdict])
+
+    for label in ("final_conflicts", "introductions", "reopened", "invocations",
+                  "cost_usd"):
+        t = h1b.get("tests", {}).get(label, {})
+        if not t or "estimate" not in t:
+            continue
+        dec = 4 if label == "cost_usd" else 2
+        margin = "margin 0.1" if label == "final_conflicts" else "margin 0"
+        effect = (f"mean {_fmt_num(t.get('estimate'), dec)} "
+                  f"{_fmt_ci(t.get('ci95'), dec)}")
+        out.append(["H1b", "synthetic", f"targeted vs full_rerun ({label})",
+                    f"{len(t.get('queries', []))}",
+                    f"Paired bootstrap, one-sided upper ({margin})",
+                    _fmt_num(t.get("estimate"), dec), DASH, DASH, effect,
+                    "pass" if t.get("pass") else "fail"])
+
+    c = h1d.get("cost", {})
+    if c and "estimate" in c:
+        out.append(["H1d", "synthetic", "targeted vs baseline (cost_usd)",
+                    f"{len(c.get('queries', []))}", "Paired bootstrap, two-sided",
+                    _fmt_cost(c.get("estimate")), DASH, DASH,
+                    f"mean {_fmt_cost(c.get('estimate'))} "
+                    f"{_fmt_ci([c.get('lo'), c.get('hi')], 4)}",
+                    "pass" if c.get("includes_zero_or_below") else "fail (95% CI above 0)"])
+
+    if h2a.get("status") == "ok":
+        out.append(["H2a", "synthetic", "resolution_rate_conflict",
+                    f"{h2a.get('r1_total')}", "Wilson 95% CI",
+                    f"{h2a.get('resolved')}/{h2a.get('r1_total')}", DASH, DASH,
+                    _fmt_pct(h2a.get("wilson")), "pass" if h2a.get("pass") else "fail"])
+
+    if h2b.get("status") == "ok":
+        n = h2b.get("unresolved_total")
+        frac = h2b.get("classifiable_fraction") or 0.0
+        out.append(["H2b", "real", "unresolved_reason classifiable",
+                    f"{n}", "Wilson 95% CI / classifiable fraction",
+                    f"{round(frac * n)}/{n}", DASH, DASH,
+                    f"{100 * frac:.1f}%", "pass" if h2b.get("pass") else "fail"])
+
+    if h2c.get("status") == "ok":
+        out.append(["H2c", "synthetic (mock inventory)", "fully coherent (assessable plans)",
+                    f"{h2c.get('assessable_n')}", "Proportion (Wilson 95% CI)",
+                    f"{h2c.get('fully_coherent_k')}/{h2c.get('fully_coherent_n')}",
+                    DASH, DASH, _fmt_pct(h2c.get("fully_coherent_wilson")),
+                    "pass" if h2c.get("pass") else "fail"])
+
+    if h3a.get("status") == "ok":
+        out.append(["H3a", "real", "replay determinism", f"{h3a.get('pairs')}",
+                    "Exact match across replays",
+                    f"{h3a.get('exact')}/{h3a.get('pairs')}", DASH, DASH,
+                    _fmt_pct(h3a.get("wilson")), "pass" if h3a.get("pass") else "fail"])
+
+    if h3b.get("status") == "ok":
+        share = h3b.get("variance_share_non_conflict")
+        out.append(["H3b", "real", "variance from non-conflict components", DASH,
+                    "Per-component CV", _fmt_num(share), DASH, DASH,
+                    f"{100 * (share or 0):.1f}%", "pass" if h3b.get("pass") else "fail"])
+
+    controls = h4.get("rules", {}).get("controls", {})
+    if controls and "spurious_sessions" in controls:
+        out.append(["H4a", "control", "rules spurious on controls",
+                    f"{controls.get('n_sessions')}",
+                    "Spurious sessions (Wilson 95% CI)",
+                    f"{controls.get('spurious_sessions')}/{controls.get('n_sessions')}",
+                    DASH, DASH, _fmt_pct(controls.get("spurious_sessions_wilson")),
+                    "pass" if controls.get("pass") else "fail"])
+
+    rg = h4.get("recall_gain", {})
+    if rg:
+        fp = h4.get("fp_rerun_cost_usd") or {}
+        iso = rg.get("isolation", {}).get("overall")
+        ship = rg.get("shipped", {}).get("overall")
+        n_probes = rows.get("rq4_gold_agreement", {}).get("n_probes", DASH)
+        out.append(["H4b", "probes", "LLM detector recall gain", f"{n_probes}",
+                    "Recall gain (isolation / shipped)",
+                    f"{_fmt_num(iso, 3)} / {_fmt_num(ship, 3)}", DASH, DASH,
+                    f"fp re-run cost ${_fmt_cost(fp.get('total'))}",
+                    "not supported (no §9 pass criterion)"])
+
+    for label in ("reopened", "r3_used"):
+        t = h5.get("tests", {}).get(label, {})
+        if not t or "status" in t:
+            continue
+        effect = (f"median {_fmt_num(t.get('median_paired_diff'))} "
+                  f"{_fmt_ci(t.get('median_diff_ci95'))}; "
+                  f"rank-biserial {_fmt_num(t.get('rank_biserial'))}")
+        out.append(["H5", "synthetic", f"two_way vs targeted ({label})",
+                    f"{t.get('n')} ({t.get('n_nonzero')})",
+                    "Wilcoxon signed-rank (Pratt), one-sided greater",
+                    _fmt_num(t.get("statistic")), _fmt_p(t.get("p")), DASH,
+                    effect, "exploratory"])
+
+    if billing and billing.get("delta_pct") is not None:
+        delta = billing.get("delta_pct")
+        out.append(["Billing", "window", "cost reconciliation", DASH,
+                    "Billing reconciliation", f"{delta:+.2f}%", DASH, DASH,
+                    f"{delta:+.2f}%", "pass" if billing.get("pass") else "fail"])
+
+    return out
+
+
+def _desc_header() -> list:
+    return ["Condition", "n queries", "n sessions", "final_conflicts", "introductions",
+            "reopened", "invocations", "hub_calls", "cost_usd", "wall_s", "R3 used"]
+
+
+def _descriptive_table(doc, set_name: str) -> list:
+    desc_row = doc["rows"].get("descriptives", {})
+    conditions = desc_row.get("sets", {}).get(set_name, {})
+    rows = []
+    for condition in CONDITIONS:
+        e = conditions.get(condition)
+        if not e or "status" in e:
+            rows.append([condition] + [DASH] * 10)
+            continue
+        rows.append([
+            condition, e.get("n_queries"), e.get("n_sessions"),
+            _fmt_desc(e.get("final_conflicts")),
+            _fmt_desc(e.get("introductions")),
+            _fmt_desc(e.get("reopened")),
+            _fmt_desc(e.get("invocations")),
+            _fmt_desc(e.get("hub_calls")),
+            _fmt_desc(e.get("cost_usd"), 4),
+            _fmt_desc(e.get("wall_s")),
+            f"{100 * (e.get('r3_used_share') or 0):.1f}%",
+        ])
+    return rows
+
+
+def build_paper_tables(doc) -> str:
+    """Render paper_tables.md (Tables A–C) from the JSON document only."""
+    a_header = ["Hypothesis", "Set", "Comparison", "n (non-zero)", "Test", "Statistic",
+                "p", "Holm p", "Effect size [95% CI]", "Verdict"]
+    parts = [
+        "# Paper tables (v1.5)",
+        "",
+        "Generated from `paper_numbers.json` only; no verdict or previously reported "
+        "number is changed. p to three decimals (\"< 0.001\" below); costs in USD to four "
+        "decimals; counts as median [Q1, Q3] (mean (SD)); proportions as % (Wilson 95% CI).",
+        "",
+        "## Table A — confirmatory and exploratory tests",
+        "",
+        _md_rows(a_header, _table_a_rows(doc)),
+        "",
+        "## Table B — per-condition descriptives, synthetic",
+        "",
+        _md_rows(_desc_header(), _descriptive_table(doc, "synthetic")),
+        "",
+        "## Table C — per-condition descriptives, live flights with sandbox hotel inventory",
+        "",
+        _md_rows(_desc_header(), _descriptive_table(doc, "real")),
+        "",
+    ]
+    return "\n".join(parts)
+
+
+def build_figure_csv(doc) -> str:
+    """Render the plot-ready per-query CSV from the JSON document only."""
+    import io
+
+    buf = io.StringIO()
+    writer = csv.writer(buf, lineterminator="\n")
+    writer.writerow(["set", "query", "condition", "final_conflicts", "introductions",
+                     "reopened", "invocations", "cost_usd", "wall_s"])
+    desc_row = doc["rows"].get("descriptives", {})
+    sets = desc_row.get("sets", {}) if desc_row.get("status") == "ok" else {}
+    for set_name in ("synthetic", "real"):
+        conditions = sets.get(set_name, {})
+        queries: set = set()
+        for e in conditions.values():
+            if isinstance(e, dict) and "per_query" in e:
+                queries.update(e["per_query"])
+        for query in sorted(queries):
+            for condition in CONDITIONS:
+                e = conditions.get(condition)
+                if not isinstance(e, dict) or query not in e.get("per_query", {}):
+                    continue
+                vals = e["per_query"][query]
+                writer.writerow([
+                    set_name, query, condition, vals.get("final_conflicts"),
+                    vals.get("introductions"), vals.get("reopened"),
+                    vals.get("invocations"), vals.get("cost_usd"), vals.get("wall_s"),
+                ])
+    return buf.getvalue()
+
+
+def build_paired_vs_baseline_csv(doc) -> str:
+    """Render the paired-difference-vs-baseline CSV from the JSON document only."""
+    import io
+
+    buf = io.StringIO()
+    writer = csv.writer(buf, lineterminator="\n")
+    writer.writerow(["set", "condition", "metric", "mean_diff", "ci_lo", "ci_hi",
+                     "mean_invocations"])
+    desc_row = doc["rows"].get("descriptives", {})
+    sets = desc_row.get("sets", {}) if desc_row.get("status") == "ok" else {}
+    for set_name in ("synthetic", "real"):
+        paired = sets.get(set_name, {}).get("paired_vs_baseline", {})
+        for condition in CONDITIONS:
+            entry = paired.get(condition)
+            if not entry:
+                continue
+            for metric in ("final_conflicts", "cost_usd"):
+                m = entry.get(metric)
+                if not m:
+                    continue
+                writer.writerow([set_name, condition, metric, m["mean_diff"], m["ci_lo"],
+                                 m["ci_hi"], entry.get("mean_invocations")])
+    return buf.getvalue()
+
+
+def build_final_conflicts_distribution_csv(doc) -> str:
+    """Render the final_conflicts distribution CSV from the JSON document only."""
+    import io
+
+    buf = io.StringIO()
+    writer = csv.writer(buf, lineterminator="\n")
+    writer.writerow(["set", "condition", "n0", "n1", "n2", "n3plus", "n_queries"])
+    desc_row = doc["rows"].get("descriptives", {})
+    sets = desc_row.get("sets", {}) if desc_row.get("status") == "ok" else {}
+    for set_name in ("synthetic", "real"):
+        conditions = sets.get(set_name, {})
+        for condition in CONDITIONS:
+            e = conditions.get(condition)
+            if not isinstance(e, dict) or "per_query" not in e:
+                continue
+            values = [e["per_query"][q].get("final_conflicts")
+                      for q in sorted(e["per_query"])]
+            values = [v for v in values if v is not None]
+            writer.writerow([
+                set_name, condition,
+                sum(1 for v in values if v == 0),
+                sum(1 for v in values if v == 1),
+                sum(1 for v in values if v == 2),
+                sum(1 for v in values if v >= 3),
+                len(values),
+            ])
+    return buf.getvalue()
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", default="results/v1.5",
@@ -1065,7 +1540,19 @@ def main(argv=None) -> int:
     out = Path(args.out)
     out.with_suffix(".json").write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n")
     out.with_suffix(".md").write_text(_md_table(doc) + "\n")
-    print(f"wrote {out}.json and {out}.md")
+    tables_path = out.parent / "paper_tables.md"
+    tables_path.write_text(build_paper_tables(doc) + "\n")
+    fig_dir = out.parent / "figure_data"
+    fig_dir.mkdir(parents=True, exist_ok=True)
+    fig_paths = {
+        "per_query_by_condition.csv": build_figure_csv(doc),
+        "paired_vs_baseline.csv": build_paired_vs_baseline_csv(doc),
+        "final_conflicts_distribution.csv": build_final_conflicts_distribution_csv(doc),
+    }
+    for name, text in fig_paths.items():
+        (fig_dir / name).write_text(text)
+    written = ", ".join(str(fig_dir / name) for name in fig_paths)
+    print(f"wrote {out}.json, {out}.md, {tables_path} and {written}")
     return 0
 
 

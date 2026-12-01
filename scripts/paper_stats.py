@@ -21,6 +21,29 @@ class WilcoxonResult(NamedTuple):
     n: int
     n_zero: int
     all_zero: bool
+    n_nonzero: int = 0
+    p_method: str | None = None
+    zstatistic: float | None = None
+
+
+def _wilcoxon_p_method(d: np.ndarray) -> str:
+    """Branch scipy 1.16.3's ``method="auto"`` resolves to for ``d`` (see _wilcoxon.py).
+
+    Mirrors the source: n > 50 → normal approximation; otherwise with no ties and no
+    zeros → exact; with ties or zeros and n ≤ 13 → deterministic permutation test;
+    otherwise → normal approximation. Ties are counted on ``|d|`` including zeros, as
+    scipy's Pratt ranking does.
+    """
+    n = d.shape[-1]
+    n_zero = int((d == 0).sum())
+    if n > 50:
+        return "normal approximation"
+    has_ties = np.unique(np.abs(d)).size < n
+    if not (has_ties or n_zero > 0):
+        return "exact"
+    if n <= 13:
+        return "permutation"
+    return "normal approximation"
 
 
 def wilcoxon_pratt(x, y, alternative: str = "two-sided") -> WilcoxonResult:
@@ -28,6 +51,9 @@ def wilcoxon_pratt(x, y, alternative: str = "two-sided") -> WilcoxonResult:
 
     Tests d = x − y. When every difference is zero the test is degenerate (scipy returns
     NaN), so we short-circuit to p = 1.0 and set ``all_zero`` rather than calling scipy.
+    The reported statistic and p come from the same ``method="auto"`` call as before;
+    ``p_method`` records which branch that resolved to, and ``zstatistic`` is filled from
+    an explicit asymptotic call only when that is the resolved branch.
     """
     from scipy.stats import wilcoxon
 
@@ -38,10 +64,18 @@ def wilcoxon_pratt(x, y, alternative: str = "two-sided") -> WilcoxonResult:
     d = x - y
     n = len(d)
     n_zero = int((d == 0).sum())
+    n_nonzero = n - n_zero
     if n_zero == n:
-        return WilcoxonResult(0.0, 1.0, n, n_zero, True)
+        return WilcoxonResult(0.0, 1.0, n, n_zero, True, n_nonzero, None, None)
     res = wilcoxon(d, zero_method="pratt", alternative=alternative)
-    return WilcoxonResult(float(res.statistic), float(res.pvalue), n, n_zero, False)
+    p_method = _wilcoxon_p_method(d)
+    zstatistic = None
+    if p_method == "normal approximation":
+        asym = wilcoxon(d, zero_method="pratt", alternative=alternative,
+                        method="asymptotic")
+        zstatistic = float(asym.zstatistic)
+    return WilcoxonResult(float(res.statistic), float(res.pvalue), n, n_zero, False,
+                          n_nonzero, p_method, zstatistic)
 
 
 def median_paired_diff(x, y) -> float:
@@ -51,6 +85,32 @@ def median_paired_diff(x, y) -> float:
     if len(x) != len(y):
         raise ValueError("x and y must have equal length")
     return float(np.median(x - y))
+
+
+def describe(values) -> dict:
+    """Descriptive summary of a sample (§9 descriptives tables; not a test).
+
+    Returns ``n``, ``mean``, sample ``sd`` (ddof=1; None when n < 2), ``median``,
+    ``q1``/``q3`` (numpy default linear interpolation), ``min`` and ``max``. An empty
+    input returns n = 0 with every statistic None, matching the None-for-undefined
+    convention used elsewhere in this module.
+    """
+    v = np.asarray(values, dtype=float)
+    n = int(v.size)
+    if n == 0:
+        return {"n": 0, "mean": None, "sd": None, "median": None,
+                "q1": None, "q3": None, "min": None, "max": None}
+    q1, q3 = np.percentile(v, [25.0, 75.0])
+    return {
+        "n": n,
+        "mean": float(v.mean()),
+        "sd": float(v.std(ddof=1)) if n >= 2 else None,
+        "median": float(np.median(v)),
+        "q1": float(q1),
+        "q3": float(q3),
+        "min": float(v.min()),
+        "max": float(v.max()),
+    }
 
 
 def rank_biserial(x, y) -> float:
@@ -121,6 +181,31 @@ def bootstrap_mean_diff(
     estimate = float(d.mean())
     if sided == "upper":
         return estimate, None, float(np.percentile(estimates, ci * 100))
+    alpha = 1.0 - ci
+    lo = float(np.percentile(estimates, alpha / 2 * 100))
+    hi = float(np.percentile(estimates, (1.0 - alpha / 2) * 100))
+    return estimate, lo, hi
+
+
+def bootstrap_median_diff(x, y, *, n: int = 10000, seed: int = SEED, ci: float = 0.95):
+    """Paired bootstrap of the median difference, resampling *pairs* (§9 effect sizes).
+
+    Companion to ``bootstrap_mean_diff`` for the Wilcoxon rows (H1a/H1c/H5), whose effect
+    size is the median paired difference. Resamples pair indices with replacement and
+    recomputes the median of d = x − y over the sampled pairs; percentile interval.
+    Returns ``(estimate, lo, hi)``.
+    """
+    x = np.asarray(x, dtype=float)
+    y = np.asarray(y, dtype=float)
+    if len(x) != len(y):
+        raise ValueError("x and y must have equal length")
+    d = x - y
+    rng = np.random.default_rng(seed)
+    estimates = np.empty(n)
+    for i in range(n):
+        sample = rng.integers(0, len(d), size=len(d))
+        estimates[i] = np.median(d[sample])
+    estimate = float(np.median(d))
     alpha = 1.0 - ci
     lo = float(np.percentile(estimates, alpha / 2 * 100))
     hi = float(np.percentile(estimates, (1.0 - alpha / 2) * 100))

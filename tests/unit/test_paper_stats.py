@@ -5,8 +5,10 @@ import pytest
 from scripts.paper_stats import (
     SEED,
     bootstrap_mean_diff,
+    bootstrap_median_diff,
     cohen_kappa,
     cv,
+    describe,
     holm,
     median_paired_diff,
     percent_agreement,
@@ -91,6 +93,32 @@ def test_wilcoxon_all_zero_flag():
 def test_wilcoxon_counts_zeros():
     res = wilcoxon_pratt([1, 1, 2, 2], [1, 1, 1, 1])
     assert res.n == 4 and res.n_zero == 2
+    assert res.n_nonzero == 2
+
+
+def test_wilcoxon_exact_branch_has_no_z():
+    # d = [1, 2, 3, 4]: no ties, no zeros, n <= 50 → scipy auto picks the exact branch.
+    res = wilcoxon_pratt([1, 2, 3, 4], [0, 0, 0, 0])
+    assert res.p_method == "exact"
+    assert res.zstatistic is None
+    assert res.n_nonzero == 4
+
+
+def test_wilcoxon_asymptotic_branch_reports_z():
+    # d = [0, 1, ..., 13]: a zero forces scipy auto off the exact branch; n > 13 so it
+    # falls back to the normal approximation. Hand-check with Pratt (count = 14):
+    # ranks of |d| = 1..14, ΣR+ = 2+…+14 = 104, mn = 14·15/4 − 1·2/4 = 52,
+    # se = sqrt((14·15·29 − 1·2·3)/24) = sqrt(253.5) ≈ 15.9217 → z ≈ 3.2660.
+    res = wilcoxon_pratt(list(range(14)), [0] * 14, alternative="greater")
+    assert res.p_method == "normal approximation"
+    assert res.zstatistic == pytest.approx(52 / np.sqrt(253.5))
+    assert res.n_nonzero == 13
+
+
+def test_wilcoxon_all_zero_has_no_method():
+    res = wilcoxon_pratt([1, 2, 3], [1, 2, 3])
+    assert res.n_nonzero == 0
+    assert res.p_method is None and res.zstatistic is None
 
 
 # ── Bootstrap ─────────────────────────────────────────────────────────────────
@@ -119,6 +147,43 @@ def test_bootstrap_upper_bound_at_least_estimate():
 
 def test_bootstrap_uses_committed_seed():
     assert SEED == 20261117
+
+
+def test_bootstrap_median_diff_same_seed_same_bounds():
+    x = [1, 3, 5, 7, 9]
+    y = [0, 2, 4, 6, 8]
+    assert bootstrap_median_diff(x, y, n=2000) == bootstrap_median_diff(x, y, n=2000)
+
+
+def test_bootstrap_median_diff_constant_diff_zero_width():
+    est, lo, hi = bootstrap_median_diff([1, 2, 3], [0, 1, 2], n=1000)
+    assert est == pytest.approx(1.0)
+    assert lo == pytest.approx(1.0) and hi == pytest.approx(1.0)
+
+
+# ── Describe ──────────────────────────────────────────────────────────────────
+
+def test_describe_hand_computed():
+    # [1, 2, 3, 4]: mean 2.5, sample sd sqrt(5/3), median 2.5, linear q1 1.75, q3 3.25.
+    d = describe([1, 2, 3, 4])
+    assert d["n"] == 4
+    assert d["mean"] == pytest.approx(2.5)
+    assert d["sd"] == pytest.approx(np.sqrt(5 / 3))
+    assert d["median"] == pytest.approx(2.5)
+    assert d["q1"] == pytest.approx(1.75)
+    assert d["q3"] == pytest.approx(3.25)
+    assert d["min"] == 1.0 and d["max"] == 4.0
+
+
+def test_describe_single_value_sd_is_none():
+    d = describe([5])
+    assert d["n"] == 1 and d["sd"] is None and d["median"] == 5.0
+
+
+def test_describe_empty_is_all_none():
+    d = describe([])
+    assert d["n"] == 0
+    assert all(d[k] is None for k in ("mean", "sd", "median", "q1", "q3", "min", "max"))
 
 
 # ── Cohen's κ and percent agreement ───────────────────────────────────────────
