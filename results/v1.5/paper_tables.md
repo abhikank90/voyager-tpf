@@ -1,14 +1,14 @@
 # Paper tables (v1.5)
 
-Generated from `paper_numbers.json` only; no verdict or previously reported number is changed. p to three decimals ("< 0.001" below); costs in USD to four decimals; counts as median [Q1, Q3] (mean (SD)); proportions as % (Wilson 95% CI).
+Generated from `paper_numbers.json` only; no verdict or previously reported number is changed. p to three decimals at or above 0.001, otherwise scientific notation to two significant figures; costs in USD to four decimals; counts as median [Q1, Q3] (mean (SD)); proportions as % (Wilson 95% CI).
 
 ## Table A — confirmatory and exploratory tests
 
 | Hypothesis | Set | Comparison | n (non-zero) | Test | Statistic | p | Holm p | Effect size [95% CI] | Verdict |
 |---|---|---|---|---|---|---|---|---|---|
-| H1a | synthetic | targeted vs baseline (final_conflicts) | 25 (25) | Wilcoxon signed-rank (Pratt), one-sided less | 0 | < 0.001 | < 0.001 | median -2 [-2, -2]; rank-biserial -1 | pass (Holm p < 0.05) |
+| H1a | synthetic | targeted vs baseline (final_conflicts) | 25 (25) | Wilcoxon signed-rank (Pratt), one-sided less | 0 | 4.5 × 10⁻⁷ | 1.8 × 10⁻⁶ | median -2 [-2, -2]; rank-biserial -1 | pass (Holm p < 0.05) |
 | H1a | real | targeted vs baseline (final_conflicts) | 25 (3) | Wilcoxon signed-rank (Pratt), one-sided less | 0 | 0.042 | 0.083 | median 0 [0, 0]; rank-biserial -1 | not significant |
-| H1c | synthetic | targeted vs broadcast (final_conflicts) | 25 (14) | Wilcoxon signed-rank (Pratt), one-sided less | 0 | < 0.001 | < 0.001 | median -2 [-2, 0]; rank-biserial -1 | pass (Holm p < 0.05) |
+| H1c | synthetic | targeted vs broadcast (final_conflicts) | 25 (14) | Wilcoxon signed-rank (Pratt), one-sided less | 0 | 9.8 × 10⁻⁵ | 2.9 × 10⁻⁴ | median -2 [-2, 0]; rank-biserial -1 | pass (Holm p < 0.05) |
 | H1c | real | targeted vs broadcast (final_conflicts) | 25 (2) | Wilcoxon signed-rank (Pratt), one-sided less | 0 | 0.079 | 0.083 | median 0 [0, 0]; rank-biserial -1 | not significant |
 | H1b | synthetic | targeted vs full_rerun (final_conflicts) | 25 | Paired bootstrap, one-sided upper (margin 0.1) | -0.36 | — | — | mean -0.36 [-0.68, -0.08] | pass |
 | H1b | synthetic | targeted vs full_rerun (introductions) | 25 | Paired bootstrap, one-sided upper (margin 0) | -0.32 | — | — | mean -0.32 [-0.60, -0.08] | pass |
@@ -24,7 +24,7 @@ Generated from `paper_numbers.json` only; no verdict or previously reported numb
 | H4a | control | rules spurious on controls | 150 | Spurious sessions (Wilson 95% CI) | 1/150 | — | — | 0.7% [0.1, 3.7] | fail |
 | H4b | probes | LLM detector recall gain | 32 | Recall gain (isolation / shipped) | -0.368 / 0 | — | — | fp re-run cost $0.0124 | not supported (no §9 pass criterion) |
 | H5 | synthetic | two_way vs targeted (reopened) | 25 (4) | Wilcoxon signed-rank (Pratt), one-sided greater | 94 | 0.023 | — | median 0 [0, 0]; rank-biserial 1 | exploratory |
-| H5 | synthetic | two_way vs targeted (r3_used) | 25 (13) | Wilcoxon signed-rank (Pratt), one-sided greater | 247 | < 0.001 | — | median 1 [0, 1]; rank-biserial 1 | exploratory |
+| H5 | synthetic | two_way vs targeted (r3_used) | 25 (13) | Wilcoxon signed-rank (Pratt), one-sided greater | 247 | 1.6 × 10⁻⁴ | — | median 1 [0, 1]; rank-biserial 1 | exploratory |
 | Billing | window | cost reconciliation | — | Billing reconciliation | +1.18% | — | — | +1.18% | fail |
 
 ## Table B — per-condition descriptives, synthetic
@@ -46,4 +46,14 @@ Generated from `paper_numbers.json` only; no verdict or previously reported numb
 | full_rerun | 25 | 25 | 1 [1, 2] (1.12 (0.73)) | 0 [0, 2] (0.72 (0.89)) | 0 [0, 0] (0.08 (0.40)) | 15 [15, 15] (13 (4.08)) | 2 [2, 2] (1.80 (0.41)) | 0.0587 [0.0531, 0.2232] (0.1307 (0.1112)) | 69.81 [62.55, 150.51] (101.53 (57.49)) | 80.0% |
 | broadcast | 25 | 25 | 1 [1, 2] (1.08 (0.76)) | 0 [0, 2] (0.80 (0.91)) | 0 [0, 0] (0.08 (0.40)) | 15 [15, 15] (12.80 (4.10)) | 2 [2, 2] (1.80 (0.41)) | 0.0595 [0.0454, 0.2328] (0.1286 (0.1099)) | 74.58 [58.31, 162.75] (101.18 (57.35)) | 76.0% |
 | two_way | 25 | 25 | 1 [1, 2] (1.08 (0.76)) | 2 [0, 2] (1.04 (1.02)) | 0 [0, 0] (0 (0)) | 9 [7, 9] (8 (2.12)) | 2 [2, 2] (1.80 (0.41)) | 0.0491 [0.0257, 0.2164] (0.1189 (0.1162)) | 65.43 [38.11, 157.84] (93.69 (64.70)) | 76.0% |
+
+## Table D — Real-set sensitivity subsets
+
+| Subset | n | H1a/H1c statistic | n non-zero | p | median diff [95% CI] | H3a | unresolved count |
+|---|---|---|---|---|---|---|---|
+| S_serpapi_flight | 14 | 0 / 0 | 3 / 2 | 0.042 / 0.079 | 0 [0, 0] / 0 [0, 0] | 70/70 | 43 |
+| S_full_real | 5 | 0 / 0 | 1 / 1 | 0.500 / 0.500 | 0 [-1, 0] / 0 [-1, 0] | 25/25 | 27 |
+| S_full_real_geo | 2 | descriptives only (n < 3) | descriptives only (n < 3) | descriptives only (n < 3) | descriptives only (n < 3) | — | — |
+
+Subsets are descriptive and pre-declared (protocol §13, f88b105; `results/v1.5/real_set_strata.md`), defined before replay 1; no hypothesis is re-decided on them. S_full_real_geo (n = 2) reports descriptives only. Cells show H1a / H1c where tests apply.
 

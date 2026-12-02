@@ -668,3 +668,133 @@ def test_paper_tables_from_doc(tmp_path):
     assert "## Table A" in text
     assert "## Table B — per-condition descriptives, synthetic" in text
     assert "## Table C — per-condition descriptives, live flights with sandbox hotel inventory" in text
+    assert "## Table D — Real-set sensitivity subsets" in text
+
+
+# ── Declared real-set sensitivity subsets ────────────────────────────────────
+
+def _write_real_subsets(root, *, strata_serpapi="REAL-01, REAL-02, REAL-04"):
+    (root / "real_inventory_provenance.csv").write_text(
+        "query_id,flight_source,n_flights,n_hotels,"
+        "hotel_geography_matches_destination\n"
+        "REAL-01,serpapi,2,5,no\n"
+        "REAL-02,serpapi,3,0,\n"
+        "REAL-03,mock_fallback,2,5,yes\n"
+        "REAL-04,serpapi,1,2,yes\n")
+    (root / "real_set_strata.md").write_text(
+        "# Real-set strata\n\n"
+        "- **S_serpapi_flight (3)** — `flight_source = serpapi`.\n"
+        f"  `{strata_serpapi}`.\n"
+        "- **S_full_real (2)** — serpapi and flights and hotels.\n"
+        "  `REAL-01, REAL-04`.\n\n"
+        "## Hotel geography\n\n"
+        "- **S_full_real_geo (1):** matching. `REAL-04`.\n")
+
+
+def test_load_real_subsets_derives_and_matches_strata(tmp_path):
+    _write_real_subsets(tmp_path)
+    assert pn.load_real_subsets(tmp_path) == {
+        "S_serpapi_flight": ["REAL-01", "REAL-02", "REAL-04"],
+        "S_full_real": ["REAL-01", "REAL-04"],
+        "S_full_real_geo": ["REAL-04"],
+    }
+
+
+def test_load_real_subsets_mismatch_fails(tmp_path):
+    _write_real_subsets(tmp_path, strata_serpapi="REAL-01, REAL-02, REAL-03")
+    with pytest.raises(SystemExit):
+        pn.load_real_subsets(tmp_path)
+
+
+def _real_subset_sessions():
+    sessions = []
+    for q in ("REAL-01", "REAL-02", "REAL-03", "REAL-04"):
+        for r in (1, 2, 3):
+            for cond, final in (("baseline", 1), ("targeted", 0), ("broadcast", 2),
+                                ("full_rerun", 1), ("two_way", 1)):
+                sessions.append(_session(q, cond, r, final=final, cost=0.10,
+                                         unresolved={"introduced_late": 1}))
+    return sessions
+
+
+def test_real_sensitivity_row(tmp_path):
+    _write_real_subsets(tmp_path)
+    row = pn.row_real_sensitivity(tmp_path, {"real": _real_subset_sessions()},
+                                  allow_missing=True)
+    assert row["status"] == "ok"
+    assert "descriptive" in row["method"]
+    sub = row["subsets"]
+    assert sub["S_serpapi_flight"]["n"] == 3
+    assert "h1_a" in sub["S_serpapi_flight"] and "h1_c" in sub["S_serpapi_flight"]
+    assert "h1_c_cost" in sub["S_serpapi_flight"] and "h2b" in sub["S_serpapi_flight"]
+    assert sub["S_serpapi_flight"]["h3a"]["pairs"] == 15  # 3 queries × 5 conditions
+    assert "pass" not in sub["S_serpapi_flight"]
+    # n < 3 subsets are descriptives only.
+    for name in ("S_full_real", "S_full_real_geo"):
+        assert "h1_a" not in sub[name]
+        assert "h3a" not in sub[name]
+        assert sub[name]["descriptives"]["baseline"]["n_queries"] == sub[name]["n"]
+
+
+def test_real_sensitivity_missing_inputs(tmp_path):
+    row = pn.row_real_sensitivity(tmp_path, {"real": []}, allow_missing=True)
+    assert row["status"] == "missing_input"
+    assert "real_set_strata.md" in row["missing"]
+
+
+# ── H1b restricted-to-<3-agent check ─────────────────────────────────────────
+
+def test_h1b_restricted_lt3(tmp_path):
+    syn = []
+    for q in ("SYN-01", "SYN-02"):
+        for r in (1, 2):
+            t = _session(q, "targeted", r, final=0)
+            t["round_1_agents_targeted"] = ["flight", "hotel"]
+            syn.append(t)
+            syn.append(_session(q, "full_rerun", r, final=1))
+    for r in (1, 2):  # SYN-03's targeted set is 3 agents → excluded
+        t = _session("SYN-03", "targeted", r, final=1)
+        t["round_1_agents_targeted"] = ["flight", "hotel", "experience"]
+        syn.append(t)
+        syn.append(_session("SYN-03", "full_rerun", r, final=1))
+    row = pn.row_h1b(tmp_path, {"synthetic": syn}, allow_missing=True)
+    r = row["restricted_lt3"]
+    assert r["n_queries"] == 2
+    assert r["queries"] == ["SYN-01", "SYN-02"]
+    assert "pass" not in r
+    assert "Descriptive" in r["method"]
+
+
+def test_targeted_set_size_counts_all_as_full():
+    assert pn._targeted_set_size(_session("Q", "targeted", 1, recipients=["all"])) == 5
+    s = _session("Q", "targeted", 1, recipients=["hotel", "flight"])
+    s["round_1_agents_targeted"] = ["hotel", "flight"]
+    assert pn._targeted_set_size(s) == 2
+
+
+# ── Exact p formatting ───────────────────────────────────────────────────────
+
+def test_fmt_p_exact_scientific():
+    assert pn._fmt_p(4.47237e-07) == "4.5 × 10⁻⁷"
+    assert pn._fmt_p(1.78895e-06) == "1.8 × 10⁻⁶"
+    assert pn._fmt_p(9.80386e-05) == "9.8 × 10⁻⁵"
+    assert pn._fmt_p(0.0416) == "0.042"
+    assert pn._fmt_p(None) == pn.DASH
+
+
+def test_table_d_renders_subsets():
+    doc = {"header": {}, "rows": {"real_sensitivity": {"status": "ok", "subsets": {
+        "S_serpapi_flight": {
+            "n": 14,
+            "h1_a": {"statistic": 0, "n_nonzero": 3, "p": 0.0416,
+                     "median_paired_diff": 0.0, "median_diff_ci95": [0.0, 0.0]},
+            "h1_c": {"statistic": 0, "n_nonzero": 2, "p": 0.0786,
+                     "median_paired_diff": 0.0, "median_diff_ci95": [0.0, 0.0]},
+            "h3a": {"exact": 70, "pairs": 70}, "h2b": {"unresolved_total": 43}},
+        "S_full_real_geo": {"n": 2},
+    }}}}
+    text = pn.build_paper_tables(doc)
+    assert "## Table D — Real-set sensitivity subsets" in text
+    assert "| S_serpapi_flight | 14 |" in text
+    assert "descriptives only (n < 3)" in text
+

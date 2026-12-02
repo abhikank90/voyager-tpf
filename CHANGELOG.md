@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `rows/descriptives` block, and the generated `results/v1.5/paper_tables.md` and
   `results/v1.5/figure_data/`. No confirmatory test, pass flag or previously
   reported number changed.
+- The declared real-set sensitivity subsets (`rows/real_sensitivity`), the H1b
+  restricted-to-<3-agent check (`rows/H1b/restricted_lt3`) and exact p-values in
+  `paper_tables.md` (scientific notation below 0.001). The subsets are descriptive
+  and pre-declared (protocol §13, f88b105); no confirmatory result changed.
 
 ## [1.5.1] - 2026-11-21
 

@@ -14,6 +14,7 @@ import argparse
 import csv
 import hashlib
 import json
+import re
 import subprocess
 import sys
 from collections import Counter, defaultdict
@@ -127,6 +128,79 @@ def load_model_manifest_diffs(root: Path):
     return compare_snapshots(snapshots[0], snapshots[-1])
 
 
+# ── Declared real-set sensitivity subsets (§13 f88b105; real_set_strata.md) ───
+
+REAL_SUBSET_NAMES = ("S_serpapi_flight", "S_full_real", "S_full_real_geo")
+
+
+def _as_int(value) -> int:
+    try:
+        return int(str(value).strip())
+    except (TypeError, ValueError):
+        return 0
+
+
+def _provenance_subsets(root: Path) -> dict[str, list[str]]:
+    """Derive the three subsets from ``real_inventory_provenance.csv`` as declared.
+
+    S_serpapi_flight = ``flight_source = serpapi``; S_full_real = serpapi and at least
+    one flight and one hotel; S_full_real_geo = S_full_real with matching hotel
+    geography. This is the single definition; the strata file is only checked against it.
+    """
+    rows = _read_csv(root / "real_inventory_provenance.csv")
+    serpapi = sorted(r["query_id"] for r in rows
+                     if (r.get("flight_source") or "").strip() == "serpapi")
+    full = sorted(r["query_id"] for r in rows
+                  if (r.get("flight_source") or "").strip() == "serpapi"
+                  and _as_int(r.get("n_flights")) >= 1 and _as_int(r.get("n_hotels")) >= 1)
+    full_set = set(full)
+    geo = sorted(r["query_id"] for r in rows
+                 if r["query_id"] in full_set
+                 and (r.get("hotel_geography_matches_destination") or "").strip().lower() == "yes")
+    return {"S_serpapi_flight": serpapi, "S_full_real": full, "S_full_real_geo": geo}
+
+
+def _strata_subsets(root: Path) -> dict[str, list[str]]:
+    """Read the query lists written in ``real_set_strata.md`` (declared before replay 1)."""
+    text = (root / "real_set_strata.md").read_text(encoding="utf-8")
+    markers = {
+        "S_serpapi_flight": "**S_serpapi_flight (",
+        "S_full_real": "**S_full_real (",
+        "S_full_real_geo": "**S_full_real_geo (",
+    }
+    starts = {}
+    for name, marker in markers.items():
+        idx = text.find(marker)
+        if idx < 0:
+            raise SystemExit(f"real_set_strata.md: missing the {name} declaration")
+        starts[name] = idx
+    ends = {
+        "S_serpapi_flight": starts["S_full_real"],
+        "S_full_real": text.find("\n## ", starts["S_full_real"]),
+        "S_full_real_geo": len(text),
+    }
+    if ends["S_full_real"] < 0:
+        ends["S_full_real"] = len(text)
+    out = {}
+    for name in REAL_SUBSET_NAMES:
+        region = text[starts[name]:ends[name]]
+        out[name] = sorted(set(re.findall(r"REAL-\d+", region)))
+    return out
+
+
+def load_real_subsets(root: Path) -> dict[str, list[str]]:
+    """Derive the declared subsets and assert they equal the strata file (fail loudly)."""
+    derived = _provenance_subsets(root)
+    declared = _strata_subsets(root)
+    for name in REAL_SUBSET_NAMES:
+        if derived[name] != declared[name]:
+            raise SystemExit(
+                f"real-set subset {name} derived from real_inventory_provenance.csv "
+                f"({derived[name]}) does not match real_set_strata.md ({declared[name]})"
+            )
+    return derived
+
+
 # ── Session keying and §8 drops ───────────────────────────────────────────────
 
 def session_key(s: dict) -> tuple:
@@ -233,6 +307,21 @@ def pair_queries(a: dict, b: dict):
 
 def _sessions_by_condition(sessions: list[dict], condition: str) -> list[dict]:
     return [s for s in sessions if session_key(s)[1] == condition]
+
+
+def _targeted_set_size(s: dict) -> int:
+    """Size of the targeted set for a session (§3): a message addressed to all is full."""
+    if "all" in (s.get("round_1_message_recipients") or []):
+        return 5
+    return len(s.get("round_1_agents_targeted") or [])
+
+
+def _targeted_lt3_queries(sessions: list[dict]) -> list[str]:
+    """Queries whose targeted set had < 3 agents in every run (§3 targeting caveat)."""
+    sizes: dict[str, list[int]] = defaultdict(list)
+    for s in _sessions_by_condition(sessions, "targeted"):
+        sizes[session_key(s)[0]].append(_targeted_set_size(s))
+    return sorted(q for q, vals in sizes.items() if vals and all(v < 3 for v in vals))
 
 
 # ── Row builders (one per §9 row) ─────────────────────────────────────────────
@@ -345,6 +434,25 @@ def row_h1b(root: Path, sessions: dict[str, list[dict]], allow_missing: bool) ->
             "queries": queries,
             "arms": {"targeted": describe(x), "full_rerun": describe(y)},
             "sources": ["runs/synthetic/sessions.jsonl"],
+        }
+    lt3 = _targeted_lt3_queries(sess)
+    overall = out["tests"].get("final_conflicts", {})
+    if lt3 and overall.get("estimate") is not None:
+        lt3_set = set(lt3)
+        rx = {q: v for q, v in targeted.items() if q in lt3_set}
+        ry = {q: v for q, v in full.items() if q in lt3_set}
+        x, y, queries = pair_queries(rx, ry)
+        est, _, upper = bootstrap_mean_diff(x, y, sided="upper")
+        out["restricted_lt3"] = {
+            "method": "Descriptive restricted check (protocol §3 targeting caveat): "
+                      "targeted vs full_rerun final_conflicts on the synthetic queries "
+                      "whose targeted set had < 3 agents in every run. No pass flag.",
+            "n_queries": len(lt3),
+            "queries": lt3,
+            "n": len(queries),
+            "estimate": est, "upper": upper,
+            "identical_to_overall": bool(est == overall.get("estimate")
+                                         and upper == overall.get("upper")),
         }
     for label, metric in (("introductions", introductions), ("reopened", reopened),
                           ("invocations", invocations), ("cost_usd", cost_usd)):
@@ -991,6 +1099,139 @@ def row_descriptives(root: Path, sessions: dict[str, list[dict]], allow_missing:
     return out
 
 
+def _wilcoxon_subset_fields(x, y) -> dict:
+    """The same Wilcoxon fields the S_all H1 rows carry (no Holm, no pass flag)."""
+    res = wilcoxon_pratt(x, y, alternative="less")
+    _, med_lo, med_hi = bootstrap_median_diff(x, y)
+    return {
+        "statistic": res.statistic, "p": res.p, "n": res.n,
+        "n_zero": res.n_zero, "n_nonzero": res.n_nonzero, "all_zero": res.all_zero,
+        "p_method": res.p_method, "zstatistic": res.zstatistic,
+        "median_paired_diff": median_paired_diff(x, y),
+        "median_diff_ci95": [med_lo, med_hi],
+        "rank_biserial": rank_biserial(x, y),
+    }
+
+
+def _subset_descriptives(primary: list[dict], qset: set) -> dict:
+    """Per-condition ``final_conflicts`` and ``cost_usd`` descriptives on a subset."""
+    out = {}
+    for condition in CONDITIONS:
+        rows = [s for s in primary
+                if session_key(s)[1] == condition and session_key(s)[0] in qset]
+        if not rows:
+            out[condition] = _no_data(["runs/real/sessions.jsonl"])
+            continue
+        out[condition] = {
+            "n_queries": len({session_key(s)[0] for s in rows}),
+            "n_sessions": len(rows),
+            "final_conflicts": describe(list(per_query(rows, final_conflicts).values())),
+            "cost_usd": describe(list(per_query(rows, cost_usd).values())),
+        }
+    return out
+
+
+def _subset_h2b(primary: list[dict], qset: set) -> dict:
+    """H2b unresolved-reason distribution restricted to a subset (Wilson CIs)."""
+    rows = [s for s in primary
+            if session_key(s)[1] != "baseline" and session_key(s)[0] in qset]
+    reasons: dict[str, int] = defaultdict(int)
+    total = 0
+    for s in rows:
+        for reason, n in (s.get("unresolved_reason_counts") or {}).items():
+            if n:
+                reasons[reason] += n
+                total += n
+    return {
+        "unresolved_total": total,
+        "reasons": {r: {"count": n, "wilson": wilson(n, total)}
+                    for r, n in sorted(reasons.items())},
+        "n_queries": len(qset), "n_sessions": len(rows),
+    }
+
+
+def _subset_h3a(all_real: list[dict], qset: set) -> dict:
+    """H3a replay determinism (run_index 1..3) restricted to a subset."""
+    by_query_cond: dict[tuple, list[dict]] = defaultdict(list)
+    for s in all_real:
+        qid, cond, _ = session_key(s)
+        if qid in qset:
+            by_query_cond[(qid, cond)].append(s)
+    matched = total = 0
+    for key, rows in sorted(by_query_cond.items()):
+        runs = sorted(rows, key=lambda s: session_key(s)[2])
+        if len(runs) < 2:
+            continue
+        total += 1
+        sigs = [_h3a_signature(s) for s in runs]
+        if all(sig == sigs[0] for sig in sigs):
+            matched += 1
+    return {
+        "pairs": total, "exact": matched,
+        "exact_pct": (matched / total) if total else None,
+        "wilson": wilson(matched, total) if total else None,
+        "n_queries": len(qset),
+    }
+
+
+def _real_subset_entry(name: str, queries: list[str], primary: list[dict],
+                       all_real: list[dict]) -> dict:
+    """One declared subset: tests when n ≥ 3, descriptives always (protocol §13)."""
+    qset = set(queries)
+    entry = {
+        "method": f"Descriptive sensitivity subset {name} (declared before replay 1); "
+                  "no hypothesis re-decided. n < 3 reports descriptives only.",
+        "n": len(queries), "queries": queries,
+    }
+
+    def pq(condition, metric):
+        return per_query([s for s in primary
+                          if session_key(s)[1] == condition and session_key(s)[0] in qset],
+                         metric)
+
+    if len(queries) >= 3:
+        targeted = pq("targeted", final_conflicts)
+        entry["h1_a"] = _wilcoxon_subset_fields(
+            *pair_queries(targeted, pq("baseline", final_conflicts))[:2])
+        entry["h1_c"] = _wilcoxon_subset_fields(
+            *pair_queries(targeted, pq("broadcast", final_conflicts))[:2])
+        cost_x, cost_y, cost_q = pair_queries(pq("targeted", cost_usd),
+                                              pq("broadcast", cost_usd))
+        est, lo, hi = bootstrap_mean_diff(cost_x, cost_y, sided="two")
+        entry["h1_c_cost"] = {"estimate": est, "ci95": [lo, hi], "n": len(cost_q)}
+        entry["h2b"] = _subset_h2b(primary, qset)
+        entry["h3a"] = _subset_h3a(all_real, qset)
+    entry["descriptives"] = _subset_descriptives(primary, qset)
+    return entry
+
+
+def row_real_sensitivity(root: Path, sessions: dict[str, list[dict]], allow_missing: bool) -> dict:
+    """Declared real-set sensitivity subsets (§13 f88b105), descriptive only.
+
+    Recomputes the real primary-run statistics on S_serpapi_flight, S_full_real and
+    S_full_real_geo. The subsets are declared before replay 1 and no hypothesis is
+    re-decided on them: no Holm, no pass flag. S_full_real_geo (n = 2) is descriptives only.
+    """
+    missing = [rel for rel in ("real_inventory_provenance.csv", "real_set_strata.md")
+               if not (root / rel).exists()]
+    if sessions.get("real") is None:
+        missing.append("runs/real/sessions.jsonl")
+    if missing:
+        return _missing(sorted(set(missing)))
+    subsets = load_real_subsets(root)
+    real = sessions.get("real") or []
+    primary = real_primary(real)
+    return {
+        "status": "ok",
+        "method": "Declared sensitivity subsets, descriptive; no hypothesis re-decided; "
+                  "defined before replay 1 (protocol §13, f88b105). Real primary run "
+                  "(run_index 1). S_all (25) is the pre-registered analysis and is not "
+                  "recomputed here; n < 3 reports descriptives only.",
+        "subsets": {name: _real_subset_entry(name, subsets[name], primary, real)
+                    for name in REAL_SUBSET_NAMES},
+    }
+
+
 def _read_kalyan_labels(path: Path, types: list[str], *, strict: bool) -> dict[str, set[str]]:
     """Read a Kalyan labeling CSV → {sheet_id: set(types)}.
 
@@ -1140,7 +1381,8 @@ def build_report(root: Path, allow_missing: bool) -> tuple[dict, list[str]]:
             missing.append(f"runs/{n}/sessions.jsonl")
     for rel in ("h2c/author/author_scores.csv", "h2c/rater/rater_scores.csv",
                 "h2c/KEY_DO_NOT_SHARE.csv", "rq4_probes.json", "rq4/isolation.json",
-                "rq4/shipped.json", "model_manifest.json"):
+                "rq4/shipped.json", "model_manifest.json",
+                "real_inventory_provenance.csv", "real_set_strata.md"):
         if not (root / rel).exists():
             missing.append(rel)
 
@@ -1163,6 +1405,7 @@ def build_report(root: Path, allow_missing: bool) -> tuple[dict, list[str]]:
         "H5": row_h5(root, sessions, allow_missing),
         "rq4_gold_agreement": row_rq4_gold_agreement(root, allow_missing),
         "descriptives": row_descriptives(root, sessions, allow_missing),
+        "real_sensitivity": row_real_sensitivity(root, sessions, allow_missing),
     }
 
     mm_diffs = load_model_manifest_diffs(root)
@@ -1198,14 +1441,17 @@ def _md_table(doc: dict) -> str:
 # ── Paper-ready tables and figure data (from the JSON document only) ──────────
 
 DASH = "—"
+_SUPERSCRIPT = str.maketrans("0123456789-", "⁰¹²³⁴⁵⁶⁷⁸⁹⁻")
 
 
 def _fmt_p(p) -> str:
+    """Three decimals at or above 0.001; scientific notation to two significant figures below."""
     if p is None:
         return DASH
-    if p < 0.001:
-        return "< 0.001"
-    return f"{p:.3f}"
+    if p >= 0.001:
+        return f"{p:.3f}"
+    mantissa, exponent = f"{p:.1e}".split("e")
+    return f"{mantissa} × 10{str(int(exponent)).translate(_SUPERSCRIPT)}"
 
 
 def _fmt_num(x, dec: int = 2) -> str:
@@ -1387,6 +1633,37 @@ def _table_a_rows(doc) -> list:
     return out
 
 
+def _table_d_rows(doc) -> list:
+    """Table D — declared real-set sensitivity subsets (from the JSON only)."""
+    rs = doc["rows"].get("real_sensitivity", {})
+    if rs.get("status") != "ok":
+        return []
+    out: list = []
+    for name in REAL_SUBSET_NAMES:
+        e = rs.get("subsets", {}).get(name)
+        if not e:
+            continue
+        h1a, h1c = e.get("h1_a"), e.get("h1_c")
+        if h1a and h1c:
+            stat = f"{_fmt_num(h1a.get('statistic'))} / {_fmt_num(h1c.get('statistic'))}"
+            nz = f"{h1a.get('n_nonzero')} / {h1c.get('n_nonzero')}"
+            p = f"{_fmt_p(h1a.get('p'))} / {_fmt_p(h1c.get('p'))}"
+            md = (f"{_fmt_num(h1a.get('median_paired_diff'))} "
+                  f"{_fmt_ci(h1a.get('median_diff_ci95'))} / "
+                  f"{_fmt_num(h1c.get('median_paired_diff'))} "
+                  f"{_fmt_ci(h1c.get('median_diff_ci95'))}")
+        else:
+            stat = nz = p = md = "descriptives only (n < 3)"
+        h3a = e.get("h3a") or {}
+        h2b = e.get("h2b") or {}
+        out.append([
+            name, e.get("n"), stat, nz, p, md,
+            f"{h3a.get('exact')}/{h3a.get('pairs')}" if h3a else DASH,
+            h2b.get("unresolved_total", DASH) if h2b else DASH,
+        ])
+    return out
+
+
 def _desc_header() -> list:
     return ["Condition", "n queries", "n sessions", "final_conflicts", "introductions",
             "reopened", "invocations", "hub_calls", "cost_usd", "wall_s", "R3 used"]
@@ -1416,15 +1693,18 @@ def _descriptive_table(doc, set_name: str) -> list:
 
 
 def build_paper_tables(doc) -> str:
-    """Render paper_tables.md (Tables A–C) from the JSON document only."""
+    """Render paper_tables.md (Tables A–D) from the JSON document only."""
     a_header = ["Hypothesis", "Set", "Comparison", "n (non-zero)", "Test", "Statistic",
                 "p", "Holm p", "Effect size [95% CI]", "Verdict"]
+    d_header = ["Subset", "n", "H1a/H1c statistic", "n non-zero", "p",
+                "median diff [95% CI]", "H3a", "unresolved count"]
     parts = [
         "# Paper tables (v1.5)",
         "",
         "Generated from `paper_numbers.json` only; no verdict or previously reported "
-        "number is changed. p to three decimals (\"< 0.001\" below); costs in USD to four "
-        "decimals; counts as median [Q1, Q3] (mean (SD)); proportions as % (Wilson 95% CI).",
+        "number is changed. p to three decimals at or above 0.001, otherwise scientific "
+        "notation to two significant figures; costs in USD to four decimals; counts as "
+        "median [Q1, Q3] (mean (SD)); proportions as % (Wilson 95% CI).",
         "",
         "## Table A — confirmatory and exploratory tests",
         "",
@@ -1437,6 +1717,15 @@ def build_paper_tables(doc) -> str:
         "## Table C — per-condition descriptives, live flights with sandbox hotel inventory",
         "",
         _md_rows(_desc_header(), _descriptive_table(doc, "real")),
+        "",
+        "## Table D — Real-set sensitivity subsets",
+        "",
+        _md_rows(d_header, _table_d_rows(doc)),
+        "",
+        "Subsets are descriptive and pre-declared (protocol §13, f88b105; "
+        "`results/v1.5/real_set_strata.md`), defined before replay 1; no hypothesis is "
+        "re-decided on them. S_full_real_geo (n = 2) reports descriptives only. Cells "
+        "show H1a / H1c where tests apply.",
         "",
     ]
     return "\n".join(parts)
