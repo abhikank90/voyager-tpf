@@ -798,3 +798,71 @@ def test_table_d_renders_subsets():
     assert "| S_serpapi_flight | 14 |" in text
     assert "descriptives only (n < 3)" in text
 
+
+# ── Resolution per query and rounds to converge (§7) ─────────────────────────
+
+def test_convergence_row(tmp_path):
+    syn = []
+    for q in ("SYN-01", "SYN-02"):
+        for r in (1, 2):
+            s = _session(q, "baseline", r, final=2,
+                         convergence={"converged_round": None})
+            s["round_1_conflict_count"] = 2
+            syn.append(s)
+            s = _session(q, "targeted", r, final=0,
+                         convergence={"converged_round": 2})
+            s["round_1_conflict_count"] = 2
+            syn.append(s)
+    ctl = [_session("CTL-01", "baseline", 1, final=0,
+                    convergence={"converged_round": 1})]
+    ctl[0]["round_1_conflict_count"] = 0
+    row = pn.row_convergence(tmp_path, {"synthetic": syn, "control": ctl, "real": []},
+                             allow_missing=True)
+    assert row["status"] == "ok"
+    assert "descriptive" in row["method"].lower()
+    assert "descriptive" in row["resolution_rate_query"]["method"].lower()
+    assert "descriptive" in row["rounds_to_converge"]["method"].lower()
+    assert "pass" not in row
+    rrq = row["resolution_rate_query"]["sets"]["synthetic"]
+    assert rrq["baseline"]["per_session"] == {
+        "n": 4, "k": 0, "rate": 0.0,
+        "wilson": rrq["baseline"]["per_session"]["wilson"]}
+    assert rrq["baseline"]["per_query"]["n"] == 2 and rrq["baseline"]["per_query"]["k"] == 0
+    assert rrq["targeted"]["per_session"]["k"] == 4
+    assert rrq["targeted"]["per_query"]["k"] == 2
+    rounds = row["rounds_to_converge"]["sets"]["synthetic"]
+    assert (rounds["baseline"]["r1"], rounds["baseline"]["r2"],
+            rounds["baseline"]["r3"], rounds["baseline"]["not_converged"]) == (0, 0, 0, 4)
+    assert rounds["targeted"]["r2"] == 4 and rounds["targeted"]["shares"]["r2"] == 1.0
+    # Control: no conflicted sessions → n = 0, Wilson undefined.
+    ctl_rrq = row["resolution_rate_query"]["sets"]["control"]["baseline"]
+    assert ctl_rrq["per_session"]["n"] == 0 and ctl_rrq["per_session"]["wilson"] is None
+    # Real set empty → no_data per condition.
+    assert row["resolution_rate_query"]["sets"]["real"]["baseline"]["status"] == "no_data"
+
+
+def test_convergence_missing_inputs(tmp_path):
+    row = pn.row_convergence(tmp_path, {}, allow_missing=True)
+    assert row["status"] == "missing_input"
+    assert "runs/control/sessions.jsonl" in row["missing"]
+
+
+def test_rounds_block_counts_introductions():
+    rows = [
+        _session("Q1", "broadcast", 1, convergence={"converged_round": 2},
+                 lifecycle=[_lifecycle_entry("a", "resolved", first_seen=1),
+                            _lifecycle_entry("b", "new", first_seen=2)]),
+        _session("Q2", "broadcast", 1, convergence={"converged_round": 2}),
+    ]
+    block = pn._rounds_block(rows)
+    assert block["r2"] == 2
+    assert block["sessions_with_introductions"] == 1
+
+
+def test_table_e_from_doc(tmp_path):
+    _write_minimal_runs(tmp_path)
+    doc, _ = pn.build_report(tmp_path, allow_missing=True)
+    text = pn.build_paper_tables(doc)
+    assert "## Table E — Resolution per query and rounds to converge" in text
+
+

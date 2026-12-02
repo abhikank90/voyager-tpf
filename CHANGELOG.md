@@ -20,6 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   restricted-to-<3-agent check (`rows/H1b/restricted_lt3`) and exact p-values in
   `paper_tables.md` (scientific notation below 0.001). The subsets are descriptive
   and pre-declared (protocol §13, f88b105); no confirmatory result changed.
+- The two protocol §7 metrics not previously reported, in a new `rows/convergence`
+  block: `resolution_rate_query` (per-session and per-query, Wilson CIs) and
+  `rounds_to_converge` (R1/R2/R3/not converged), for synthetic, real and control ×
+  every condition, plus `paper_tables.md` Table E. Descriptive only; no test, no pass
+  flag and no previously reported number changed.
 
 ## [1.5.1] - 2026-11-21
 

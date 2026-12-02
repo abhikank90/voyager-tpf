@@ -1099,6 +1099,115 @@ def row_descriptives(root: Path, sessions: dict[str, list[dict]], allow_missing:
     return out
 
 
+def _resolution_block(rows: list[dict]) -> dict:
+    """Resolution per query-session and per query for one set × condition (§7)."""
+    conflicted_sessions = [s for s in rows if (s.get("round_1_conflict_count") or 0) >= 1]
+    resolved_sessions = [s for s in conflicted_sessions if final_conflicts(s) == 0]
+    q_r1 = per_query(rows, lambda s: s.get("round_1_conflict_count") or 0)
+    q_fc = per_query(rows, final_conflicts)
+    conflicted_q = sorted(q for q, v in q_r1.items() if v >= 1)
+    resolved_q = sorted(q for q in conflicted_q if q_fc.get(q, 1) == 0)
+    return {
+        "per_session": {
+            "n": len(conflicted_sessions), "k": len(resolved_sessions),
+            "rate": (len(resolved_sessions) / len(conflicted_sessions))
+                    if conflicted_sessions else None,
+            "wilson": wilson(len(resolved_sessions), len(conflicted_sessions)),
+        },
+        "per_query": {
+            "n": len(conflicted_q), "k": len(resolved_q),
+            "rate": (len(resolved_q) / len(conflicted_q)) if conflicted_q else None,
+            "wilson": wilson(len(resolved_q), len(conflicted_q)),
+            "queries": conflicted_q,
+        },
+    }
+
+
+def _rounds_block(rows: list[dict]) -> dict:
+    """Session counts by ``convergence_summary.converged_round`` (§7).
+
+    ``converged_round`` is "the earliest round after which no Round-1 conflict remains"
+    (``agents/conflicts.py``); conflicts introduced after Round 1 are not counted, so
+    ``sessions_with_introductions`` is reported alongside from the existing
+    ``introductions`` metric.
+    """
+    counts = {"r1": 0, "r2": 0, "r3": 0, "not_converged": 0}
+    for s in rows:
+        r = rounds_to_converge(s)
+        if r == 1:
+            counts["r1"] += 1
+        elif r == 2:
+            counts["r2"] += 1
+        elif r == 3:
+            counts["r3"] += 1
+        else:
+            counts["not_converged"] += 1
+    n = len(rows)
+    return {"n": n, **counts,
+            "sessions_with_introductions": sum(1 for s in rows if introductions(s) >= 1),
+            "shares": {k: (v / n if n else None) for k, v in counts.items()}}
+
+
+def row_convergence(root: Path, sessions: dict[str, list[dict]], allow_missing: bool) -> dict:
+    """Protocol §7 metrics not previously reported: resolution_rate_query and
+    rounds_to_converge, for synthetic / real (run_index 1) / control × every condition.
+
+    Descriptive only: no test, no pass flag, no confirmatory claim. A conflicted
+    query-session has ≥ 1 R1 conflict and is resolved when it ends with 0 final
+    conflicts; the per-query version uses the median-across-runs aggregation (the single
+    replay value for real), consistent with §6's unit of analysis.
+    """
+    missing = [f"runs/{n}/sessions.jsonl" for n in ("synthetic", "real", "control")
+               if sessions.get(n) is None]
+    if missing:
+        return _missing(missing)
+    out = {
+        "status": "ok",
+        "method": "Descriptive only (protocol §7; no test, no pass flag). "
+                  "resolution_rate_query: conflicted = ≥ 1 R1 conflict, resolved = 0 "
+                  "final conflicts; per_session counts sessions, per_query uses the "
+                  "median-across-runs aggregation (real = run_index 1 via real_primary). "
+                  "rounds_to_converge: sessions by convergence_summary.converged_round, "
+                  "\"the earliest round after which no Round-1 conflict remains\"; "
+                  "conflicts introduced after Round 1 are not counted.",
+        "resolution_rate_query": {
+            "method": "Descriptive (protocol §7). Conflicted query-session = ≥ 1 R1 "
+                      "conflict; resolved = final_conflicts 0. Wilson 95% CI. "
+                      "per_query: conflicted query = per-query median R1 conflicts ≥ 1, "
+                      "resolved = per-query final_conflicts 0, which does count "
+                      "conflicts introduced after Round 1.",
+            "sets": {},
+        },
+        "rounds_to_converge": {
+            "method": "Descriptive (protocol §7). Counts and shares of sessions by "
+                      "convergence_summary.converged_round, defined by "
+                      "agents/conflicts.py as \"the earliest round after which no "
+                      "Round-1 conflict remains\"; conflicts introduced after Round 1 "
+                      "are not counted. sessions_with_introductions counts sessions "
+                      "with ≥ 1 post-Round-1 introduction (the existing introductions "
+                      "metric). The resolution_rate_query columns instead use "
+                      "final_conflicts = 0, which does count introductions.",
+            "sets": {},
+        },
+    }
+    for set_name in ("synthetic", "real", "control"):
+        sess = sessions.get(set_name) or []
+        if set_name == "real":
+            sess = real_primary(sess)
+        res, rnd = {}, {}
+        for condition in CONDITIONS:
+            rows = _sessions_by_condition(sess, condition)
+            if not rows:
+                res[condition] = _no_data([f"runs/{set_name}/sessions.jsonl"])
+                rnd[condition] = _no_data([f"runs/{set_name}/sessions.jsonl"])
+                continue
+            res[condition] = _resolution_block(rows)
+            rnd[condition] = _rounds_block(rows)
+        out["resolution_rate_query"]["sets"][set_name] = res
+        out["rounds_to_converge"]["sets"][set_name] = rnd
+    return out
+
+
 def _wilcoxon_subset_fields(x, y) -> dict:
     """The same Wilcoxon fields the S_all H1 rows carry (no Holm, no pass flag)."""
     res = wilcoxon_pratt(x, y, alternative="less")
@@ -1406,6 +1515,7 @@ def build_report(root: Path, allow_missing: bool) -> tuple[dict, list[str]]:
         "rq4_gold_agreement": row_rq4_gold_agreement(root, allow_missing),
         "descriptives": row_descriptives(root, sessions, allow_missing),
         "real_sensitivity": row_real_sensitivity(root, sessions, allow_missing),
+        "convergence": row_convergence(root, sessions, allow_missing),
     }
 
     mm_diffs = load_model_manifest_diffs(root)
@@ -1664,6 +1774,32 @@ def _table_d_rows(doc) -> list:
     return out
 
 
+def _table_e_rows(doc) -> list:
+    """Table E — resolution per query and rounds to converge (from the JSON only)."""
+    conv = doc["rows"].get("convergence", {})
+    if conv.get("status") != "ok":
+        return []
+    rrq = conv.get("resolution_rate_query", {}).get("sets", {})
+    rtc = conv.get("rounds_to_converge", {}).get("sets", {})
+    out: list = []
+    for set_name in ("synthetic", "real", "control"):
+        for condition in CONDITIONS:
+            r = rrq.get(set_name, {}).get(condition)
+            if not isinstance(r, dict) or "per_query" not in r:
+                continue
+            pq = r["per_query"]
+            d = rtc.get(set_name, {}).get(condition) or {}
+            out.append([
+                set_name, condition, pq.get("n"),
+                f"{pq.get('k')}/{pq.get('n')}",
+                _fmt_pct(pq.get("wilson")),
+                d.get("r1", DASH), d.get("r2", DASH), d.get("r3", DASH),
+                d.get("not_converged", DASH),
+                d.get("sessions_with_introductions", DASH),
+            ])
+    return out
+
+
 def _desc_header() -> list:
     return ["Condition", "n queries", "n sessions", "final_conflicts", "introductions",
             "reopened", "invocations", "hub_calls", "cost_usd", "wall_s", "R3 used"]
@@ -1693,11 +1829,14 @@ def _descriptive_table(doc, set_name: str) -> list:
 
 
 def build_paper_tables(doc) -> str:
-    """Render paper_tables.md (Tables A–D) from the JSON document only."""
+    """Render paper_tables.md (Tables A–E) from the JSON document only."""
     a_header = ["Hypothesis", "Set", "Comparison", "n (non-zero)", "Test", "Statistic",
                 "p", "Holm p", "Effect size [95% CI]", "Verdict"]
     d_header = ["Subset", "n", "H1a/H1c statistic", "n non-zero", "p",
                 "median diff [95% CI]", "H3a", "unresolved count"]
+    e_header = ["Set", "Condition", "Conflicted queries n", "Resolved k/n",
+                "Resolved % [Wilson CI]", "R1 conflicts cleared by R1", "by R2", "by R3",
+                "R1 conflicts not cleared", "Sessions with introductions"]
     parts = [
         "# Paper tables (v1.5)",
         "",
@@ -1726,6 +1865,20 @@ def build_paper_tables(doc) -> str:
         "`results/v1.5/real_set_strata.md`), defined before replay 1; no hypothesis is "
         "re-decided on them. S_full_real_geo (n = 2) reports descriptives only. Cells "
         "show H1a / H1c where tests apply.",
+        "",
+        "## Table E — Resolution per query and rounds to converge",
+        "",
+        _md_rows(e_header, _table_e_rows(doc)),
+        "",
+        "Descriptive only (protocol §7); no test and no pass flag. Resolution is the "
+        "per-query version (conflicted query = per-query median R1 conflicts ≥ 1, resolved "
+        "= per-query final_conflicts 0; median across runs, real = run_index 1); because it "
+        "uses final_conflicts, it does count conflicts introduced after Round 1. The round "
+        "counts are sessions by `convergence_summary.converged_round`, defined by "
+        "`agents/conflicts.py` as \"the earliest round after which no Round-1 conflict "
+        "remains\" — conflicts introduced after Round 1 are **not** counted there, so the "
+        "`Sessions with introductions` column (≥ 1 post-Round-1 introduction) is reported "
+        "alongside. The per-session resolution rates are in `paper_numbers.json`.",
         "",
     ]
     return "\n".join(parts)

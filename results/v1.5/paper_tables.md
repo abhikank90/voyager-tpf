@@ -57,3 +57,25 @@ Generated from `paper_numbers.json` only; no verdict or previously reported numb
 
 Subsets are descriptive and pre-declared (protocol §13, f88b105; `results/v1.5/real_set_strata.md`), defined before replay 1; no hypothesis is re-decided on them. S_full_real_geo (n = 2) reports descriptives only. Cells show H1a / H1c where tests apply.
 
+## Table E — Resolution per query and rounds to converge
+
+| Set | Condition | Conflicted queries n | Resolved k/n | Resolved % [Wilson CI] | R1 conflicts cleared by R1 | by R2 | by R3 | R1 conflicts not cleared | Sessions with introductions |
+|---|---|---|---|---|---|---|---|---|---|
+| synthetic | baseline | 25 | 0/25 | 0.0% [0.0, 13.3] | 0 | 0 | 0 | 125 | 0 |
+| synthetic | targeted | 25 | 24/25 | 96.0% [80.5, 99.3] | 0 | 120 | 0 | 5 | 0 |
+| synthetic | full_rerun | 25 | 20/25 | 80.0% [60.9, 91.1] | 0 | 121 | 0 | 4 | 31 |
+| synthetic | broadcast | 25 | 11/25 | 44.0% [26.7, 62.9] | 0 | 125 | 0 | 0 | 61 |
+| synthetic | two_way | 25 | 11/25 | 44.0% [26.7, 62.9] | 0 | 125 | 0 | 0 | 70 |
+| real | baseline | 20 | 0/20 | 0.0% [0.0, 16.1] | 5 | 0 | 0 | 20 | 0 |
+| real | targeted | 20 | 1/20 | 5.0% [0.9, 23.6] | 5 | 2 | 1 | 17 | 3 |
+| real | full_rerun | 20 | 0/20 | 0.0% [0.0, 16.1] | 5 | 5 | 0 | 15 | 11 |
+| real | broadcast | 20 | 1/20 | 5.0% [0.9, 23.6] | 5 | 7 | 0 | 13 | 12 |
+| real | two_way | 20 | 1/20 | 5.0% [0.9, 23.6] | 5 | 6 | 0 | 14 | 13 |
+| control | baseline | 0 | 0/0 | — | 30 | 0 | 0 | 0 | 0 |
+| control | targeted | 0 | 0/0 | — | 30 | 0 | 0 | 0 | 0 |
+| control | full_rerun | 0 | 0/0 | — | 29 | 1 | 0 | 0 | 1 |
+| control | broadcast | 0 | 0/0 | — | 30 | 0 | 0 | 0 | 0 |
+| control | two_way | 0 | 0/0 | — | 30 | 0 | 0 | 0 | 0 |
+
+Descriptive only (protocol §7); no test and no pass flag. Resolution is the per-query version (conflicted query = per-query median R1 conflicts ≥ 1, resolved = per-query final_conflicts 0; median across runs, real = run_index 1); because it uses final_conflicts, it does count conflicts introduced after Round 1. The round counts are sessions by `convergence_summary.converged_round`, defined by `agents/conflicts.py` as "the earliest round after which no Round-1 conflict remains" — conflicts introduced after Round 1 are **not** counted there, so the `Sessions with introductions` column (≥ 1 post-Round-1 introduction) is reported alongside. The per-session resolution rates are in `paper_numbers.json`.
+

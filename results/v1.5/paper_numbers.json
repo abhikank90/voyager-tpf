@@ -4,7 +4,7 @@
       "delta_pct": 1.1836,
       "pass": false
     },
-    "git_head": "5a9a0fc087fe55920203da65d9ef17ff40e4d246",
+    "git_head": "d63529eaaff372aeb78460541b499c0c35167d2e",
     "inputs": {},
     "model_manifest": {
       "diffs": [],
@@ -1746,6 +1746,786 @@
           "zstatistic": 2.0
         }
       }
+    },
+    "convergence": {
+      "method": "Descriptive only (protocol \u00a77; no test, no pass flag). resolution_rate_query: conflicted = \u2265 1 R1 conflict, resolved = 0 final conflicts; per_session counts sessions, per_query uses the median-across-runs aggregation (real = run_index 1 via real_primary). rounds_to_converge: sessions by convergence_summary.converged_round, \"the earliest round after which no Round-1 conflict remains\"; conflicts introduced after Round 1 are not counted.",
+      "resolution_rate_query": {
+        "method": "Descriptive (protocol \u00a77). Conflicted query-session = \u2265 1 R1 conflict; resolved = final_conflicts 0. Wilson 95% CI. per_query: conflicted query = per-query median R1 conflicts \u2265 1, resolved = per-query final_conflicts 0, which does count conflicts introduced after Round 1.",
+        "sets": {
+          "control": {
+            "baseline": {
+              "per_query": {
+                "k": 0,
+                "n": 0,
+                "queries": [],
+                "rate": null,
+                "wilson": null
+              },
+              "per_session": {
+                "k": 0,
+                "n": 0,
+                "rate": null,
+                "wilson": null
+              }
+            },
+            "broadcast": {
+              "per_query": {
+                "k": 0,
+                "n": 0,
+                "queries": [],
+                "rate": null,
+                "wilson": null
+              },
+              "per_session": {
+                "k": 0,
+                "n": 0,
+                "rate": null,
+                "wilson": null
+              }
+            },
+            "full_rerun": {
+              "per_query": {
+                "k": 0,
+                "n": 0,
+                "queries": [],
+                "rate": null,
+                "wilson": null
+              },
+              "per_session": {
+                "k": 1,
+                "n": 1,
+                "rate": 1.0,
+                "wilson": [
+                  1.0,
+                  0.20654931437723745,
+                  1.0
+                ]
+              }
+            },
+            "targeted": {
+              "per_query": {
+                "k": 0,
+                "n": 0,
+                "queries": [],
+                "rate": null,
+                "wilson": null
+              },
+              "per_session": {
+                "k": 0,
+                "n": 0,
+                "rate": null,
+                "wilson": null
+              }
+            },
+            "two_way": {
+              "per_query": {
+                "k": 0,
+                "n": 0,
+                "queries": [],
+                "rate": null,
+                "wilson": null
+              },
+              "per_session": {
+                "k": 0,
+                "n": 0,
+                "rate": null,
+                "wilson": null
+              }
+            }
+          },
+          "real": {
+            "baseline": {
+              "per_query": {
+                "k": 0,
+                "n": 20,
+                "queries": [
+                  "REAL-01",
+                  "REAL-03",
+                  "REAL-04",
+                  "REAL-05",
+                  "REAL-06",
+                  "REAL-07",
+                  "REAL-09",
+                  "REAL-10",
+                  "REAL-11",
+                  "REAL-13",
+                  "REAL-14",
+                  "REAL-15",
+                  "REAL-16",
+                  "REAL-17",
+                  "REAL-18",
+                  "REAL-19",
+                  "REAL-21",
+                  "REAL-23",
+                  "REAL-24",
+                  "REAL-25"
+                ],
+                "rate": 0.0,
+                "wilson": [
+                  0.0,
+                  0.0,
+                  0.16112515805281938
+                ]
+              },
+              "per_session": {
+                "k": 0,
+                "n": 20,
+                "rate": 0.0,
+                "wilson": [
+                  0.0,
+                  0.0,
+                  0.16112515805281938
+                ]
+              }
+            },
+            "broadcast": {
+              "per_query": {
+                "k": 1,
+                "n": 20,
+                "queries": [
+                  "REAL-01",
+                  "REAL-03",
+                  "REAL-04",
+                  "REAL-05",
+                  "REAL-06",
+                  "REAL-07",
+                  "REAL-09",
+                  "REAL-10",
+                  "REAL-11",
+                  "REAL-13",
+                  "REAL-14",
+                  "REAL-15",
+                  "REAL-16",
+                  "REAL-17",
+                  "REAL-18",
+                  "REAL-19",
+                  "REAL-21",
+                  "REAL-23",
+                  "REAL-24",
+                  "REAL-25"
+                ],
+                "rate": 0.05,
+                "wilson": [
+                  0.05,
+                  0.008881448800795402,
+                  0.23613119344674205
+                ]
+              },
+              "per_session": {
+                "k": 1,
+                "n": 20,
+                "rate": 0.05,
+                "wilson": [
+                  0.05,
+                  0.008881448800795402,
+                  0.23613119344674205
+                ]
+              }
+            },
+            "full_rerun": {
+              "per_query": {
+                "k": 0,
+                "n": 20,
+                "queries": [
+                  "REAL-01",
+                  "REAL-03",
+                  "REAL-04",
+                  "REAL-05",
+                  "REAL-06",
+                  "REAL-07",
+                  "REAL-09",
+                  "REAL-10",
+                  "REAL-11",
+                  "REAL-13",
+                  "REAL-14",
+                  "REAL-15",
+                  "REAL-16",
+                  "REAL-17",
+                  "REAL-18",
+                  "REAL-19",
+                  "REAL-21",
+                  "REAL-23",
+                  "REAL-24",
+                  "REAL-25"
+                ],
+                "rate": 0.0,
+                "wilson": [
+                  0.0,
+                  0.0,
+                  0.16112515805281938
+                ]
+              },
+              "per_session": {
+                "k": 0,
+                "n": 20,
+                "rate": 0.0,
+                "wilson": [
+                  0.0,
+                  0.0,
+                  0.16112515805281938
+                ]
+              }
+            },
+            "targeted": {
+              "per_query": {
+                "k": 1,
+                "n": 20,
+                "queries": [
+                  "REAL-01",
+                  "REAL-03",
+                  "REAL-04",
+                  "REAL-05",
+                  "REAL-06",
+                  "REAL-07",
+                  "REAL-09",
+                  "REAL-10",
+                  "REAL-11",
+                  "REAL-13",
+                  "REAL-14",
+                  "REAL-15",
+                  "REAL-16",
+                  "REAL-17",
+                  "REAL-18",
+                  "REAL-19",
+                  "REAL-21",
+                  "REAL-23",
+                  "REAL-24",
+                  "REAL-25"
+                ],
+                "rate": 0.05,
+                "wilson": [
+                  0.05,
+                  0.008881448800795402,
+                  0.23613119344674205
+                ]
+              },
+              "per_session": {
+                "k": 1,
+                "n": 20,
+                "rate": 0.05,
+                "wilson": [
+                  0.05,
+                  0.008881448800795402,
+                  0.23613119344674205
+                ]
+              }
+            },
+            "two_way": {
+              "per_query": {
+                "k": 1,
+                "n": 20,
+                "queries": [
+                  "REAL-01",
+                  "REAL-03",
+                  "REAL-04",
+                  "REAL-05",
+                  "REAL-06",
+                  "REAL-07",
+                  "REAL-09",
+                  "REAL-10",
+                  "REAL-11",
+                  "REAL-13",
+                  "REAL-14",
+                  "REAL-15",
+                  "REAL-16",
+                  "REAL-17",
+                  "REAL-18",
+                  "REAL-19",
+                  "REAL-21",
+                  "REAL-23",
+                  "REAL-24",
+                  "REAL-25"
+                ],
+                "rate": 0.05,
+                "wilson": [
+                  0.05,
+                  0.008881448800795402,
+                  0.23613119344674205
+                ]
+              },
+              "per_session": {
+                "k": 1,
+                "n": 20,
+                "rate": 0.05,
+                "wilson": [
+                  0.05,
+                  0.008881448800795402,
+                  0.23613119344674205
+                ]
+              }
+            }
+          },
+          "synthetic": {
+            "baseline": {
+              "per_query": {
+                "k": 0,
+                "n": 25,
+                "queries": [
+                  "SYN-01",
+                  "SYN-02",
+                  "SYN-03",
+                  "SYN-04",
+                  "SYN-05",
+                  "SYN-06",
+                  "SYN-07",
+                  "SYN-08",
+                  "SYN-09",
+                  "SYN-10",
+                  "SYN-11",
+                  "SYN-12",
+                  "SYN-13",
+                  "SYN-14",
+                  "SYN-15",
+                  "SYN-16",
+                  "SYN-17",
+                  "SYN-18",
+                  "SYN-19",
+                  "SYN-20",
+                  "SYN-21",
+                  "SYN-22",
+                  "SYN-23",
+                  "SYN-24",
+                  "SYN-25"
+                ],
+                "rate": 0.0,
+                "wilson": [
+                  0.0,
+                  1.3877787807814457e-17,
+                  0.13319225093904846
+                ]
+              },
+              "per_session": {
+                "k": 0,
+                "n": 125,
+                "rate": 0.0,
+                "wilson": [
+                  0.0,
+                  1.734723475976807e-18,
+                  0.029815393708326456
+                ]
+              }
+            },
+            "broadcast": {
+              "per_query": {
+                "k": 11,
+                "n": 25,
+                "queries": [
+                  "SYN-01",
+                  "SYN-02",
+                  "SYN-03",
+                  "SYN-04",
+                  "SYN-05",
+                  "SYN-06",
+                  "SYN-07",
+                  "SYN-08",
+                  "SYN-09",
+                  "SYN-10",
+                  "SYN-11",
+                  "SYN-12",
+                  "SYN-13",
+                  "SYN-14",
+                  "SYN-15",
+                  "SYN-16",
+                  "SYN-17",
+                  "SYN-18",
+                  "SYN-19",
+                  "SYN-20",
+                  "SYN-21",
+                  "SYN-22",
+                  "SYN-23",
+                  "SYN-24",
+                  "SYN-25"
+                ],
+                "rate": 0.44,
+                "wilson": [
+                  0.44,
+                  0.26665638881067344,
+                  0.6293266813020123
+                ]
+              },
+              "per_session": {
+                "k": 64,
+                "n": 125,
+                "rate": 0.512,
+                "wilson": [
+                  0.512,
+                  0.4253306690009912,
+                  0.5979537615500091
+                ]
+              }
+            },
+            "full_rerun": {
+              "per_query": {
+                "k": 20,
+                "n": 25,
+                "queries": [
+                  "SYN-01",
+                  "SYN-02",
+                  "SYN-03",
+                  "SYN-04",
+                  "SYN-05",
+                  "SYN-06",
+                  "SYN-07",
+                  "SYN-08",
+                  "SYN-09",
+                  "SYN-10",
+                  "SYN-11",
+                  "SYN-12",
+                  "SYN-13",
+                  "SYN-14",
+                  "SYN-15",
+                  "SYN-16",
+                  "SYN-17",
+                  "SYN-18",
+                  "SYN-19",
+                  "SYN-20",
+                  "SYN-21",
+                  "SYN-22",
+                  "SYN-23",
+                  "SYN-24",
+                  "SYN-25"
+                ],
+                "rate": 0.8,
+                "wilson": [
+                  0.8,
+                  0.6086904963045967,
+                  0.9113941531319742
+                ]
+              },
+              "per_session": {
+                "k": 93,
+                "n": 125,
+                "rate": 0.744,
+                "wilson": [
+                  0.744,
+                  0.6610171570738385,
+                  0.8124329307964983
+                ]
+              }
+            },
+            "targeted": {
+              "per_query": {
+                "k": 24,
+                "n": 25,
+                "queries": [
+                  "SYN-01",
+                  "SYN-02",
+                  "SYN-03",
+                  "SYN-04",
+                  "SYN-05",
+                  "SYN-06",
+                  "SYN-07",
+                  "SYN-08",
+                  "SYN-09",
+                  "SYN-10",
+                  "SYN-11",
+                  "SYN-12",
+                  "SYN-13",
+                  "SYN-14",
+                  "SYN-15",
+                  "SYN-16",
+                  "SYN-17",
+                  "SYN-18",
+                  "SYN-19",
+                  "SYN-20",
+                  "SYN-21",
+                  "SYN-22",
+                  "SYN-23",
+                  "SYN-24",
+                  "SYN-25"
+                ],
+                "rate": 0.96,
+                "wilson": [
+                  0.96,
+                  0.8045593626380625,
+                  0.9929037664980127
+                ]
+              },
+              "per_session": {
+                "k": 120,
+                "n": 125,
+                "rate": 0.96,
+                "wilson": [
+                  0.96,
+                  0.9097744468602555,
+                  0.9827953909280842
+                ]
+              }
+            },
+            "two_way": {
+              "per_query": {
+                "k": 11,
+                "n": 25,
+                "queries": [
+                  "SYN-01",
+                  "SYN-02",
+                  "SYN-03",
+                  "SYN-04",
+                  "SYN-05",
+                  "SYN-06",
+                  "SYN-07",
+                  "SYN-08",
+                  "SYN-09",
+                  "SYN-10",
+                  "SYN-11",
+                  "SYN-12",
+                  "SYN-13",
+                  "SYN-14",
+                  "SYN-15",
+                  "SYN-16",
+                  "SYN-17",
+                  "SYN-18",
+                  "SYN-19",
+                  "SYN-20",
+                  "SYN-21",
+                  "SYN-22",
+                  "SYN-23",
+                  "SYN-24",
+                  "SYN-25"
+                ],
+                "rate": 0.44,
+                "wilson": [
+                  0.44,
+                  0.26665638881067344,
+                  0.6293266813020123
+                ]
+              },
+              "per_session": {
+                "k": 55,
+                "n": 125,
+                "rate": 0.44,
+                "wilson": [
+                  0.44,
+                  0.3560584549578599,
+                  0.5275193922871394
+                ]
+              }
+            }
+          }
+        }
+      },
+      "rounds_to_converge": {
+        "method": "Descriptive (protocol \u00a77). Counts and shares of sessions by convergence_summary.converged_round, defined by agents/conflicts.py as \"the earliest round after which no Round-1 conflict remains\"; conflicts introduced after Round 1 are not counted. sessions_with_introductions counts sessions with \u2265 1 post-Round-1 introduction (the existing introductions metric). The resolution_rate_query columns instead use final_conflicts = 0, which does count introductions.",
+        "sets": {
+          "control": {
+            "baseline": {
+              "n": 30,
+              "not_converged": 0,
+              "r1": 30,
+              "r2": 0,
+              "r3": 0,
+              "sessions_with_introductions": 0,
+              "shares": {
+                "not_converged": 0.0,
+                "r1": 1.0,
+                "r2": 0.0,
+                "r3": 0.0
+              }
+            },
+            "broadcast": {
+              "n": 30,
+              "not_converged": 0,
+              "r1": 30,
+              "r2": 0,
+              "r3": 0,
+              "sessions_with_introductions": 0,
+              "shares": {
+                "not_converged": 0.0,
+                "r1": 1.0,
+                "r2": 0.0,
+                "r3": 0.0
+              }
+            },
+            "full_rerun": {
+              "n": 30,
+              "not_converged": 0,
+              "r1": 29,
+              "r2": 1,
+              "r3": 0,
+              "sessions_with_introductions": 1,
+              "shares": {
+                "not_converged": 0.0,
+                "r1": 0.9666666666666667,
+                "r2": 0.03333333333333333,
+                "r3": 0.0
+              }
+            },
+            "targeted": {
+              "n": 30,
+              "not_converged": 0,
+              "r1": 30,
+              "r2": 0,
+              "r3": 0,
+              "sessions_with_introductions": 0,
+              "shares": {
+                "not_converged": 0.0,
+                "r1": 1.0,
+                "r2": 0.0,
+                "r3": 0.0
+              }
+            },
+            "two_way": {
+              "n": 30,
+              "not_converged": 0,
+              "r1": 30,
+              "r2": 0,
+              "r3": 0,
+              "sessions_with_introductions": 0,
+              "shares": {
+                "not_converged": 0.0,
+                "r1": 1.0,
+                "r2": 0.0,
+                "r3": 0.0
+              }
+            }
+          },
+          "real": {
+            "baseline": {
+              "n": 25,
+              "not_converged": 20,
+              "r1": 5,
+              "r2": 0,
+              "r3": 0,
+              "sessions_with_introductions": 0,
+              "shares": {
+                "not_converged": 0.8,
+                "r1": 0.2,
+                "r2": 0.0,
+                "r3": 0.0
+              }
+            },
+            "broadcast": {
+              "n": 25,
+              "not_converged": 13,
+              "r1": 5,
+              "r2": 7,
+              "r3": 0,
+              "sessions_with_introductions": 12,
+              "shares": {
+                "not_converged": 0.52,
+                "r1": 0.2,
+                "r2": 0.28,
+                "r3": 0.0
+              }
+            },
+            "full_rerun": {
+              "n": 25,
+              "not_converged": 15,
+              "r1": 5,
+              "r2": 5,
+              "r3": 0,
+              "sessions_with_introductions": 11,
+              "shares": {
+                "not_converged": 0.6,
+                "r1": 0.2,
+                "r2": 0.2,
+                "r3": 0.0
+              }
+            },
+            "targeted": {
+              "n": 25,
+              "not_converged": 17,
+              "r1": 5,
+              "r2": 2,
+              "r3": 1,
+              "sessions_with_introductions": 3,
+              "shares": {
+                "not_converged": 0.68,
+                "r1": 0.2,
+                "r2": 0.08,
+                "r3": 0.04
+              }
+            },
+            "two_way": {
+              "n": 25,
+              "not_converged": 14,
+              "r1": 5,
+              "r2": 6,
+              "r3": 0,
+              "sessions_with_introductions": 13,
+              "shares": {
+                "not_converged": 0.56,
+                "r1": 0.2,
+                "r2": 0.24,
+                "r3": 0.0
+              }
+            }
+          },
+          "synthetic": {
+            "baseline": {
+              "n": 125,
+              "not_converged": 125,
+              "r1": 0,
+              "r2": 0,
+              "r3": 0,
+              "sessions_with_introductions": 0,
+              "shares": {
+                "not_converged": 1.0,
+                "r1": 0.0,
+                "r2": 0.0,
+                "r3": 0.0
+              }
+            },
+            "broadcast": {
+              "n": 125,
+              "not_converged": 0,
+              "r1": 0,
+              "r2": 125,
+              "r3": 0,
+              "sessions_with_introductions": 61,
+              "shares": {
+                "not_converged": 0.0,
+                "r1": 0.0,
+                "r2": 1.0,
+                "r3": 0.0
+              }
+            },
+            "full_rerun": {
+              "n": 125,
+              "not_converged": 4,
+              "r1": 0,
+              "r2": 121,
+              "r3": 0,
+              "sessions_with_introductions": 31,
+              "shares": {
+                "not_converged": 0.032,
+                "r1": 0.0,
+                "r2": 0.968,
+                "r3": 0.0
+              }
+            },
+            "targeted": {
+              "n": 125,
+              "not_converged": 5,
+              "r1": 0,
+              "r2": 120,
+              "r3": 0,
+              "sessions_with_introductions": 0,
+              "shares": {
+                "not_converged": 0.04,
+                "r1": 0.0,
+                "r2": 0.96,
+                "r3": 0.0
+              }
+            },
+            "two_way": {
+              "n": 125,
+              "not_converged": 0,
+              "r1": 0,
+              "r2": 125,
+              "r3": 0,
+              "sessions_with_introductions": 70,
+              "shares": {
+                "not_converged": 0.0,
+                "r1": 0.0,
+                "r2": 1.0,
+                "r3": 0.0
+              }
+            }
+          }
+        }
+      },
+      "status": "ok"
     },
     "descriptives": {
       "method": "Descriptive only (no hypothesis test, no pass flag): per-condition summaries of the \u00a77 metrics. Per-query values use the same median-across-runs aggregation as the H1 rows; real uses run_index 1 (real_primary). r3_used_share is the share of sessions. paired_vs_baseline is the two-sided 95% paired bootstrap of the mean per-query difference (condition \u2212 baseline).",
