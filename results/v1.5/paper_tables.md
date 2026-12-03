@@ -79,3 +79,41 @@ Subsets are descriptive and pre-declared (protocol §13, f88b105; `results/v1.5/
 
 Descriptive only (protocol §7); no test and no pass flag. Resolution is the per-query version (conflicted query = per-query median R1 conflicts ≥ 1, resolved = per-query final_conflicts 0; median across runs, real = run_index 1); because it uses final_conflicts, it does count conflicts introduced after Round 1. The round counts are sessions by `convergence_summary.converged_round`, defined by `agents/conflicts.py` as "the earliest round after which no Round-1 conflict remains" — conflicts introduced after Round 1 are **not** counted there, so the `Sessions with introductions` column (≥ 1 post-Round-1 introduction) is reported alongside. The per-session resolution rates are in `paper_numbers.json`.
 
+## Table F — RQ4 detector results
+
+Precision and recall are micro-averaged over the seven probe types (`_precision_recall` tp/fp/fn summed), Wilson 95% CI; rules on synthetic use the manifest gold and controls have gold `none`.
+
+| Detector | Configuration | n | Precision [95% CI] | Recall [95% CI] | Notes |
+|---|---|---|---|---|---|
+| Rules | synthetic | 25 queries | 100.0% [92.9, 100.0] | 100.0% [92.9, 100.0] | majority vote of R1 rule types across conditions and runs |
+| Rules | controls | 150 sessions | — | — | spurious 1/150 sessions 0.7% [0.1, 3.7]; 1/10 queries |
+| Rules | probes | 32 probes | 66.7% [39.1, 86.2] | 42.1% [23.1, 63.7] | deterministic detectors (identical under isolation and shipped) |
+| LLM (isolation) | probes | 32 probes | 100.0% [20.7, 100.0] | 5.3% [0.9, 24.6] | standalone detector, temperature 0, run 1 |
+| LLM (shipped, union) | probes | 32 probes | 60.0% [23.1, 88.2] | 15.8% [5.5, 37.6] | in-hub detector, union of 3 repetitions |
+| LLM (shipped, single call) | probes | — | unavailable | unavailable | The shipped report (results/v1.5/rq4/shipped.json) stores only the union of the llm_detector_repetitions candidates per probe (the `candidates` field = the hub's llm_candidate_conflicts); per-repetition candidate lists are not retained, so single-call precision cannot be computed without approximating. |
+
+Per-type precision and recall (Wilson 95% CI; — where the denominator is 0).
+
+| Type | Rules P | Rules R | LLM isolation P | LLM isolation R | LLM shipped P | LLM shipped R |
+|---|---|---|---|---|---|---|
+| location_mismatch | 33.3% [6.1, 79.2] | 100.0% [20.7, 100.0] | — | 0.0% [0.0, 79.3] | 100.0% [20.7, 100.0] | 100.0% [20.7, 100.0] |
+| timing_inefficiency | 100.0% [56.6, 100.0] | 83.3% [43.6, 97.0] | — | 0.0% [0.0, 39.0] | — | 0.0% [0.0, 39.0] |
+| weather_activity_mismatch | 50.0% [15.0, 85.0] | 66.7% [20.8, 93.9] | 100.0% [20.7, 100.0] | 33.3% [6.1, 79.2] | 50.0% [15.0, 85.0] | 66.7% [20.8, 93.9] |
+| checkin_impossible | — | 0.0% [0.0, 56.1] | — | 0.0% [0.0, 56.1] | — | 0.0% [0.0, 56.1] |
+| budget_violation | — | 0.0% [0.0, 65.8] | — | 0.0% [0.0, 65.8] | — | 0.0% [0.0, 65.8] |
+| visa_timing | — | 0.0% [0.0, 65.8] | — | 0.0% [0.0, 65.8] | — | 0.0% [0.0, 65.8] |
+| preference_mismatch | — | 0.0% [0.0, 65.8] | — | 0.0% [0.0, 65.8] | — | 0.0% [0.0, 65.8] |
+
+Aggregate detector metrics.
+
+| Metric | Value | [95% CI] | Notes |
+|---|---|---|---|
+| Self-consistency (isolation, temperature 0) | 21/32 | 65.6% [48.3, 79.6] | same candidate type set across two calls |
+| Rule-validation rejection rate (shipped) | 286/289 | 99.0% [97.0, 99.6] | rejected = the shipped report's `unverified` candidates |
+| Recall gain (isolation) | -0.368 | — | recall(LLM run 1) − recall(rules) |
+| Recall gain (shipped) | 0 | — | recall(rules ∪ validated) − recall(rules) |
+| False-positive re-run cost (shipped) | $0.0124 | — | no-resolver candidates: 0 |
+| Detector cost | — | — | No detector cost is available: the in-hub LLM candidate detector is off by default (VOYAGER_ENABLE_LLM_CONFLICT_CANDIDATES=0) and was not enabled for the benchmark runs, so no session logs the `collaboration_hub_llm_detector` component in `per_component_usage`. The only detector usage recorded is the standalone RQ4 evaluation (results/v1.5/rq4/shipped.json), which is not a per-session benchmark cost. |
+
+Rules on probes are identical under the isolation and shipped variants (deterministic detectors). Single-call precision is unavailable because the shipped report keeps only the union of the `llm_detector_repetitions` candidates; rejected by rule validation = the shipped report's `unverified` candidates, n = its `candidates`.
+

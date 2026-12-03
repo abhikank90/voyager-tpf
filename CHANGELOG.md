@@ -25,6 +25,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `rounds_to_converge` (R1/R2/R3/not converged), for synthetic, real and control ×
   every condition, plus `paper_tables.md` Table E. Descriptive only; no test, no pass
   flag and no previously reported number changed.
+- The remaining protocol §12 (RQ4) reporting in `paper_numbers.py`: the shipped
+  detector's rule-validation rejection rate (`rows/H4/llm/shipped_rule_validation`,
+  overall and per type) and single-call precision (reported unavailable because the
+  shipped report keeps only the union of the `llm_detector_repetitions` candidates),
+  a `detector_cost_note` explaining why `rows/H4/detector_cost_usd` is `null`, and
+  `paper_tables.md` Table F. Descriptive only; no confirmatory result changed. The
+  §13 row also clarifies that `invocations` counts research-agent executions once per
+  agent run (hub calls counted separately), which changes no reported number.
 
 ## [1.5.1] - 2026-11-21
 

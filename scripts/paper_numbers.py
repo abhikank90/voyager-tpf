@@ -832,6 +832,7 @@ def row_h4(root: Path, manifest, sessions: dict[str, list[dict]], allow_missing:
         "self_consistency_k": None, "self_consistency_n": None,
         "self_consistency_wilson": None,
         "recall_gain": {}, "fp_rerun_cost_usd": None, "detector_cost_usd": None,
+        "detector_cost_note": None,
     }
 
     # Rules on synthetic (majority vote across runs vs manifest gold).
@@ -876,12 +877,15 @@ def row_h4(root: Path, manifest, sessions: dict[str, list[dict]], allow_missing:
     probes = _read_json(probes_path)
     probe_gold = {p["id"]: set(p.get("gold") or []) for p in probes["probes"]}
     report_rules, report_llm, validated_lists = {}, {}, {}
+    ship_report = None
     for label, path in (("isolation", iso_path), ("shipped", ship_path)):
         if not path.exists():
             out["llm"][label] = {"status": "missing_input"}
             out["rules"].setdefault(label, {"status": "missing_input"})
             continue
         report = _read_json(path)
+        if label == "shipped":
+            ship_report = report
         rules_pred, llm_pred, valid_list = {}, {}, {}
         consistency_total = consistent = 0
         for res in report.get("results", []):
@@ -910,6 +914,66 @@ def row_h4(root: Path, manifest, sessions: dict[str, list[dict]], allow_missing:
             out["self_consistency_n"] = consistency_total
             out["self_consistency_wilson"] = (wilson(consistent, consistency_total)
                                               if consistency_total else None)
+
+    if ship_report is not None:
+        # §12.2 single-call precision. The shipped report keeps only the union of the
+        # llm_detector_repetitions candidates per probe, so a single call cannot be
+        # recovered; report it unavailable rather than approximate.
+        out["llm"]["shipped_single_call"] = {
+            "method": "Descriptive (§12.2). A single call would be repetition 1 of "
+                      "llm_detector_repetitions, with the mean across repetitions "
+                      "alongside the union precision.",
+            "available": False,
+            "reason": "The shipped report (results/v1.5/rq4/shipped.json) stores only "
+                      "the union of the llm_detector_repetitions candidates per probe "
+                      "(the `candidates` field = the hub's llm_candidate_conflicts); "
+                      "per-repetition candidate lists are not retained, so single-call "
+                      "precision cannot be computed without approximating.",
+        }
+
+        # §12.2 rule-validation rejection rate. Rejected = candidates with no
+        # deterministic validator (the shipped report's `unverified` list, i.e. the
+        # hub's unverified_llm_conflicts); n = all LLM candidates (`candidates`).
+        rejected_by_type: Counter = Counter()
+        candidates_by_type: Counter = Counter()
+        total_candidates = total_rejected = 0
+        for res in ship_report.get("results", []):
+            for c in res.get("candidates", []):
+                candidates_by_type[c.get("conflict_type", "?")] += 1
+                total_candidates += 1
+            for u in res.get("unverified", []):
+                rejected_by_type[u.get("type", "?")] += 1
+                total_rejected += 1
+
+        def _rv_entry(k: int, n: int) -> dict:
+            return {"rejected": k, "candidates": n,
+                    "rate": (k / n) if n else None,
+                    "wilson": wilson(k, n) if n else None}
+
+        rv_per_type = {
+            t: _rv_entry(rejected_by_type.get(t, 0), candidates_by_type.get(t, 0))
+            for t in probe_types
+        }
+        rv_per_type["other"] = _rv_entry(
+            total_rejected - sum(rejected_by_type.get(t, 0) for t in probe_types),
+            total_candidates - sum(candidates_by_type.get(t, 0) for t in probe_types),
+        )
+        out["llm"]["shipped_rule_validation"] = {
+            "method": "Descriptive (§12.2). Rejected = candidates rejected by rule "
+                      "validation: the shipped report's `unverified` list (the hub's "
+                      "`unverified_llm_conflicts`; no deterministic validator accepted "
+                      "them). n = all LLM candidates = the shipped report's `candidates` "
+                      "(the hub's `llm_candidate_conflicts`, the union of "
+                      "llm_detector_repetitions). Per type groups candidates by their "
+                      "own `conflict_type`; the seven canonical probe types are listed "
+                      "separately and every other candidate type is pooled as `other` "
+                      "(it has no deterministic validator).",
+            "rejected": total_rejected, "candidates": total_candidates,
+            "rate": (total_rejected / total_candidates) if total_candidates else None,
+            "wilson": (wilson(total_rejected, total_candidates)
+                       if total_candidates else None),
+            "per_type": rv_per_type,
+        }
 
     # Recall gain: isolation = recall(LLM run 1) − recall(rules);
     # shipped = recall(rules ∪ validated) − recall(rules) (only validated candidates route).
@@ -967,6 +1031,21 @@ def row_h4(root: Path, manifest, sessions: dict[str, list[dict]], allow_missing:
         if "collaboration_hub_llm_detector" in (s.get("per_component_usage") or {})
     ]
     out["detector_cost_usd"] = median(detector_costs) if detector_costs else None
+    if detector_costs:
+        out["detector_cost_note"] = (
+            "Median per-session cost of the in-hub LLM candidate detector "
+            "(`per_component_usage['collaboration_hub_llm_detector'].cost_usd`) "
+            "across the synthetic sessions that logged it."
+        )
+    else:
+        out["detector_cost_note"] = (
+            "No detector cost is available: the in-hub LLM candidate detector is off "
+            "by default (VOYAGER_ENABLE_LLM_CONFLICT_CANDIDATES=0) and was not enabled "
+            "for the benchmark runs, so no session logs the "
+            "`collaboration_hub_llm_detector` component in `per_component_usage`. The "
+            "only detector usage recorded is the standalone RQ4 evaluation "
+            "(results/v1.5/rq4/shipped.json), which is not a per-session benchmark cost."
+        )
 
     return out
 
@@ -1828,8 +1907,168 @@ def _descriptive_table(doc, set_name: str) -> list:
     return rows
 
 
+RQ4_PROBE_TYPES = ("location_mismatch", "timing_inefficiency", "weather_activity_mismatch",
+                   "checkin_impossible", "budget_violation", "visa_timing",
+                   "preference_mismatch")
+
+
+def _micro_counts(pr: dict) -> tuple[int, int, int]:
+    """Sum (tp, fp, fn) across a ``_precision_recall`` per-type dict (micro totals)."""
+    return (sum(v["tp"] for v in pr.values()),
+            sum(v["fp"] for v in pr.values()),
+            sum(v["fn"] for v in pr.values()))
+
+
+def _micro_pr(pr: dict):
+    """Micro-averaged (precision Wilson, recall Wilson) over the per-type counts."""
+    tp, fp, fn = _micro_counts(pr)
+    prec = wilson(tp, tp + fp) if tp + fp else None
+    rec = wilson(tp, tp + fn) if tp + fn else None
+    return prec, rec
+
+
+def _table_f_summary_rows(doc) -> list:
+    """Table F (1/3): detector × configuration precision and recall (from the JSON)."""
+    h4 = doc["rows"].get("H4", {})
+    if h4.get("status") != "ok":
+        return []
+    rules = h4.get("rules", {})
+    llm = h4.get("llm", {})
+    n_probes = doc["rows"].get("rq4_gold_agreement", {}).get("n_probes", DASH)
+    out: list = []
+
+    syn = rules.get("synthetic")
+    if isinstance(syn, dict):
+        prec, rec = _micro_pr(syn)
+        out.append(["Rules", "synthetic", "25 queries", _fmt_pct(prec), _fmt_pct(rec),
+                    "majority vote of R1 rule types across conditions and runs"])
+
+    ctl = rules.get("controls")
+    if isinstance(ctl, dict) and "spurious_sessions" in ctl:
+        out.append(["Rules", "controls", f"{ctl.get('n_sessions')} sessions", DASH, DASH,
+                    f"spurious {ctl.get('spurious_sessions')}/{ctl.get('n_sessions')} "
+                    f"sessions {_fmt_pct(ctl.get('spurious_sessions_wilson'))}; "
+                    f"{ctl.get('spurious_queries')}/{ctl.get('n_queries')} queries"])
+
+    probes_rules = rules.get("isolation")
+    if isinstance(probes_rules, dict):
+        prec, rec = _micro_pr(probes_rules)
+        out.append(["Rules", "probes", f"{n_probes} probes", _fmt_pct(prec), _fmt_pct(rec),
+                    "deterministic detectors (identical under isolation and shipped)"])
+
+    iso = llm.get("isolation")
+    if isinstance(iso, dict):
+        prec, rec = _micro_pr(iso)
+        out.append(["LLM (isolation)", "probes", f"{n_probes} probes",
+                    _fmt_pct(prec), _fmt_pct(rec),
+                    "standalone detector, temperature 0, run 1"])
+
+    ship = llm.get("shipped")
+    if isinstance(ship, dict):
+        prec, rec = _micro_pr(ship)
+        out.append(["LLM (shipped, union)", "probes", f"{n_probes} probes",
+                    _fmt_pct(prec), _fmt_pct(rec),
+                    "in-hub detector, union of 3 repetitions"])
+
+    single = llm.get("shipped_single_call")
+    if isinstance(single, dict):
+        out.append(["LLM (shipped, single call)", "probes", DASH, "unavailable",
+                    "unavailable", single.get("reason", "")])
+    return out
+
+
+def _table_f_per_type_rows(doc) -> list:
+    """Table F (2/3): per-type precision and recall (from the JSON)."""
+    h4 = doc["rows"].get("H4", {})
+    if h4.get("status") != "ok":
+        return []
+    rules = h4.get("rules", {}).get("isolation", {})
+    iso = h4.get("llm", {}).get("isolation", {})
+    ship = h4.get("llm", {}).get("shipped", {})
+    out: list = []
+    for t in RQ4_PROBE_TYPES:
+        out.append([
+            t,
+            _fmt_pct((rules.get(t) or {}).get("precision")),
+            _fmt_pct((rules.get(t) or {}).get("recall")),
+            _fmt_pct((iso.get(t) or {}).get("precision")),
+            _fmt_pct((iso.get(t) or {}).get("recall")),
+            _fmt_pct((ship.get(t) or {}).get("precision")),
+            _fmt_pct((ship.get(t) or {}).get("recall")),
+        ])
+    return out
+
+
+def _table_f_metric_rows(doc) -> list:
+    """Table F (3/3): aggregate detector metrics (from the JSON)."""
+    h4 = doc["rows"].get("H4", {})
+    if h4.get("status") != "ok":
+        return []
+    out: list = []
+    if h4.get("self_consistency_wilson") is not None:
+        out.append(["Self-consistency (isolation, temperature 0)",
+                    f"{h4.get('self_consistency_k')}/{h4.get('self_consistency_n')}",
+                    _fmt_pct(h4.get("self_consistency_wilson")),
+                    "same candidate type set across two calls"])
+    rv = h4.get("llm", {}).get("shipped_rule_validation")
+    if isinstance(rv, dict):
+        out.append(["Rule-validation rejection rate (shipped)",
+                    f"{rv.get('rejected')}/{rv.get('candidates')}",
+                    _fmt_pct(rv.get("wilson")),
+                    "rejected = the shipped report's `unverified` candidates"])
+    rg = h4.get("recall_gain", {})
+    if rg:
+        out.append(["Recall gain (isolation)",
+                    _fmt_num((rg.get("isolation") or {}).get("overall"), 3), DASH,
+                    "recall(LLM run 1) − recall(rules)"])
+        out.append(["Recall gain (shipped)",
+                    _fmt_num((rg.get("shipped") or {}).get("overall"), 3), DASH,
+                    "recall(rules ∪ validated) − recall(rules)"])
+    fp = h4.get("fp_rerun_cost_usd")
+    if isinstance(fp, dict):
+        out.append(["False-positive re-run cost (shipped)",
+                    f"${_fmt_cost(fp.get('total'))}", DASH,
+                    f"no-resolver candidates: {fp.get('no_resolver_count')}"])
+    out.append(["Detector cost", _fmt_cost(h4.get("detector_cost_usd")), DASH,
+                h4.get("detector_cost_note") or ""])
+    return out
+
+
+def _table_f_parts(doc) -> list:
+    """Table F — RQ4 detector results (built from the JSON only; appended after A–E)."""
+    summary = _table_f_summary_rows(doc)
+    if not summary:
+        return []
+    return [
+        "## Table F — RQ4 detector results",
+        "",
+        "Precision and recall are micro-averaged over the seven probe types "
+        "(`_precision_recall` tp/fp/fn summed), Wilson 95% CI; rules on synthetic use "
+        "the manifest gold and controls have gold `none`.",
+        "",
+        _md_rows(["Detector", "Configuration", "n", "Precision [95% CI]",
+                  "Recall [95% CI]", "Notes"], summary),
+        "",
+        "Per-type precision and recall (Wilson 95% CI; — where the denominator is 0).",
+        "",
+        _md_rows(["Type", "Rules P", "Rules R", "LLM isolation P", "LLM isolation R",
+                  "LLM shipped P", "LLM shipped R"], _table_f_per_type_rows(doc)),
+        "",
+        "Aggregate detector metrics.",
+        "",
+        _md_rows(["Metric", "Value", "[95% CI]", "Notes"], _table_f_metric_rows(doc)),
+        "",
+        "Rules on probes are identical under the isolation and shipped variants "
+        "(deterministic detectors). Single-call precision is unavailable because the "
+        "shipped report keeps only the union of the `llm_detector_repetitions` "
+        "candidates; rejected by rule validation = the shipped report's `unverified` "
+        "candidates, n = its `candidates`.",
+        "",
+    ]
+
+
 def build_paper_tables(doc) -> str:
-    """Render paper_tables.md (Tables A–E) from the JSON document only."""
+    """Render paper_tables.md (Tables A–F) from the JSON document only."""
     a_header = ["Hypothesis", "Set", "Comparison", "n (non-zero)", "Test", "Statistic",
                 "p", "Holm p", "Effect size [95% CI]", "Verdict"]
     d_header = ["Subset", "n", "H1a/H1c statistic", "n non-zero", "p",
@@ -1881,6 +2120,7 @@ def build_paper_tables(doc) -> str:
         "alongside. The per-session resolution rates are in `paper_numbers.json`.",
         "",
     ]
+    parts += _table_f_parts(doc)
     return "\n".join(parts)
 
 

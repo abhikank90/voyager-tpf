@@ -349,6 +349,97 @@ def test_h4_recall_gain_fp_cost_and_detector(tmp_path):
     assert row["rules"]["controls"]["pass"] is True
 
 
+def _write_rq4_h4_fixture(tmp_path, shipped_results):
+    """Write the minimal probes/isolation/shipped inputs ``row_h4`` needs."""
+    (tmp_path / "rq4").mkdir(parents=True, exist_ok=True)
+    probes = {"version": 1,
+              "types": ["location_mismatch", "timing_inefficiency",
+                        "weather_activity_mismatch", "checkin_impossible",
+                        "budget_violation", "visa_timing", "preference_mismatch"],
+              "probes": [{"id": "P1", "name": "x", "group": "g", "construction": {},
+                          "state": {}, "gold": ["location_mismatch"]}]}
+    (tmp_path / "rq4_probes.json").write_text(json.dumps(probes))
+    isolation = {"results": [{"probe": "P1", "rules": [], "llm_runs": [
+        {"run": 1, "candidates": []}, {"run": 2, "candidates": []}]}]}
+    (tmp_path / "rq4" / "isolation.json").write_text(json.dumps(isolation))
+    (tmp_path / "rq4" / "shipped.json").write_text(json.dumps({"results": shipped_results}))
+
+
+def _h4_fixture_row(tmp_path, shipped_results):
+    _write_rq4_h4_fixture(tmp_path, shipped_results)
+    manifest = {"SYN-01": {"set": "synthetic", "pair_id": "P01",
+                           "gold": ["location_mismatch"]}}
+    syn = [_session("SYN-01", "targeted", 1, r1_types=["location_mismatch"])]
+    return pn.row_h4(tmp_path, manifest, {"synthetic": syn, "control": []},
+                     allow_missing=True)
+
+
+def test_h4_shipped_single_call_unavailable(tmp_path):
+    row = _h4_fixture_row(tmp_path, [
+        {"probe": "P1", "rules": [],
+         "candidates": [{"conflict_type": "location_mismatch", "agents": ["hotel"]}],
+         "validated": [{"type": "location_mismatch", "agents": ["hotel"]}],
+         "unverified": []},
+    ])
+    single = row["llm"]["shipped_single_call"]
+    assert single["available"] is False
+    assert "union" in single["reason"]
+    assert "descriptive" in single["method"].lower()
+
+
+def test_h4_shipped_rule_validation_rate(tmp_path):
+    row = _h4_fixture_row(tmp_path, [
+        {"probe": "P1", "rules": [],
+         "candidates": [
+             {"conflict_type": "location_mismatch", "agents": ["hotel"]},
+             {"conflict_type": "budget_overrun", "agents": ["flight"]}],
+         "validated": [{"type": "location_mismatch", "agents": ["hotel"]}],
+         "unverified": [{"type": "budget_overrun", "agents": ["flight"]}]},
+        {"probe": "P2", "rules": [],
+         "candidates": [{"conflict_type": "weather_activity_mismatch",
+                         "agents": ["weather"]}],
+         "validated": [],
+         "unverified": [{"type": "weather_activity_mismatch", "agents": ["weather"]}]},
+    ])
+    rv = row["llm"]["shipped_rule_validation"]
+    assert (rv["rejected"], rv["candidates"]) == (2, 3)
+    assert rv["rate"] == pytest.approx(2 / 3)
+    assert rv["wilson"] is not None
+    assert "unverified" in rv["method"] and "candidates" in rv["method"]
+    assert "descriptive" in rv["method"].lower()
+    assert rv["per_type"]["location_mismatch"]["rejected"] == 0
+    assert rv["per_type"]["weather_activity_mismatch"]["rejected"] == 1
+    assert rv["per_type"]["other"] == {
+        "rejected": 1, "candidates": 1, "rate": 1.0,
+        "wilson": rv["per_type"]["other"]["wilson"]}
+
+
+def test_h4_detector_cost_note_when_absent(tmp_path):
+    row = _h4_fixture_row(tmp_path, [
+        {"probe": "P1", "rules": [], "candidates": [], "validated": [], "unverified": []},
+    ])
+    assert row["detector_cost_usd"] is None
+    assert "VOYAGER_ENABLE_LLM_CONFLICT_CANDIDATES=0" in row["detector_cost_note"]
+    assert "per_component_usage" in row["detector_cost_note"]
+
+
+def test_table_f_from_doc(tmp_path):
+    h4 = _h4_fixture_row(tmp_path, [
+        {"probe": "P1", "rules": [],
+         "candidates": [{"conflict_type": "location_mismatch", "agents": ["hotel"]}],
+         "validated": [{"type": "location_mismatch", "agents": ["hotel"]}],
+         "unverified": []},
+    ])
+    doc = {"header": {}, "rows": {"H4": h4, "rq4_gold_agreement": {"n_probes": 1}}}
+    text = pn.build_paper_tables(doc)
+    assert "## Table F — RQ4 detector results" in text
+    assert "| Rules | synthetic |" in text
+    assert "LLM (shipped, single call)" in text
+    assert "Rule-validation rejection rate (shipped)" in text
+    assert "Detector cost" in text
+    assert "## Table A" in text
+
+
 # ── --allow-missing and deterministic JSON ────────────────────────────────────
 
 def test_missing_inputs_exit_nonzero_without_flag(tmp_path):

@@ -4,7 +4,7 @@
       "delta_pct": 1.1836,
       "pass": false
     },
-    "git_head": "d63529eaaff372aeb78460541b499c0c35167d2e",
+    "git_head": "17c1838e75ba2299a68114ef68b7f87f8017b14d",
     "inputs": {},
     "model_manifest": {
       "diffs": [],
@@ -1156,6 +1156,7 @@
       "variance_share_non_conflict": 1.0
     },
     "H4": {
+      "detector_cost_note": "No detector cost is available: the in-hub LLM candidate detector is off by default (VOYAGER_ENABLE_LLM_CONFLICT_CANDIDATES=0) and was not enabled for the benchmark runs, so no session logs the `collaboration_hub_llm_detector` component in `per_component_usage`. The only detector usage recorded is the standalone RQ4 evaluation (results/v1.5/rq4/shipped.json), which is not a per-session benchmark cost.",
       "detector_cost_usd": null,
       "fp_rerun_cost_usd": {
         "method": "\u03a3 over shipped validated candidates not in gold of the resolver agent's mean per-call cost (component cost \u00f7 the agent's calls per session, median across targeted synthetic sessions)",
@@ -1332,6 +1333,84 @@
             ],
             "tp": 2
           }
+        },
+        "shipped_rule_validation": {
+          "candidates": 289,
+          "method": "Descriptive (\u00a712.2). Rejected = candidates rejected by rule validation: the shipped report's `unverified` list (the hub's `unverified_llm_conflicts`; no deterministic validator accepted them). n = all LLM candidates = the shipped report's `candidates` (the hub's `llm_candidate_conflicts`, the union of llm_detector_repetitions). Per type groups candidates by their own `conflict_type`; the seven canonical probe types are listed separately and every other candidate type is pooled as `other` (it has no deterministic validator).",
+          "per_type": {
+            "budget_violation": {
+              "candidates": 0,
+              "rate": null,
+              "rejected": 0,
+              "wilson": null
+            },
+            "checkin_impossible": {
+              "candidates": 0,
+              "rate": null,
+              "rejected": 0,
+              "wilson": null
+            },
+            "location_mismatch": {
+              "candidates": 1,
+              "rate": 0.0,
+              "rejected": 0,
+              "wilson": [
+                0.0,
+                0.0,
+                0.7934506856227626
+              ]
+            },
+            "other": {
+              "candidates": 284,
+              "rate": 1.0,
+              "rejected": 284,
+              "wilson": [
+                1.0,
+                0.9866542546149091,
+                1.0
+              ]
+            },
+            "preference_mismatch": {
+              "candidates": 0,
+              "rate": null,
+              "rejected": 0,
+              "wilson": null
+            },
+            "timing_inefficiency": {
+              "candidates": 0,
+              "rate": null,
+              "rejected": 0,
+              "wilson": null
+            },
+            "visa_timing": {
+              "candidates": 0,
+              "rate": null,
+              "rejected": 0,
+              "wilson": null
+            },
+            "weather_activity_mismatch": {
+              "candidates": 4,
+              "rate": 0.5,
+              "rejected": 2,
+              "wilson": [
+                0.5,
+                0.15003898915214953,
+                0.8499610108478505
+              ]
+            }
+          },
+          "rate": 0.9896193771626297,
+          "rejected": 286,
+          "wilson": [
+            0.9896193771626297,
+            0.9699297276437068,
+            0.9964634911978917
+          ]
+        },
+        "shipped_single_call": {
+          "available": false,
+          "method": "Descriptive (\u00a712.2). A single call would be repetition 1 of llm_detector_repetitions, with the mean across repetitions alongside the union precision.",
+          "reason": "The shipped report (results/v1.5/rq4/shipped.json) stores only the union of the llm_detector_repetitions candidates per probe (the `candidates` field = the hub's llm_candidate_conflicts); per-repetition candidate lists are not retained, so single-call precision cannot be computed without approximating."
         }
       },
       "method": "H4 synthetic: majority vote of R1 rule types across all conditions and runs (R1 precedes refinement, so it is condition-independent)",
