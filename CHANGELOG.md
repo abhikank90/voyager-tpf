@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.2] - 2026-12-02
+
+Reporting release over v1.5.1. No session data, fixtures, agent code,
+pre-registered test, pass flag or previously reported number changed.
+
 ### Added
 
 - Fuller descriptive statistics and paper tables in `scripts/paper_numbers.py`
@@ -33,6 +38,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `paper_tables.md` Table F. Descriptive only; no confirmatory result changed. The
   §13 row also clarifies that `invocations` counts research-agent executions once per
   agent run (hub calls counted separately), which changes no reported number.
+
+### Docs
+
+- §13 rows for the four reporting additions above now carry their commit
+  hashes (5a9a0fc, d63529e, 17c1838, a311f78).
 
 ## [1.5.1] - 2026-11-21
 
