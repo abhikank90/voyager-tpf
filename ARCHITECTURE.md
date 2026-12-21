@@ -97,7 +97,7 @@
 
 The core workflow is a LangGraph `StateGraph` that manages state flow through nodes.
 
-### State Schema (`graph/state.py`)
+### State Schema (`src/graph/state.py`)
 
 ```python
 class TravelState(TypedDict):
@@ -148,7 +148,7 @@ class TravelState(TypedDict):
     errors: dict[str, str]
 ```
 
-### Graph Flow (`graph/travel_graph.py`)
+### Graph Flow (`src/graph/travel_graph.py`)
 
 ```python
 StateGraph(TravelState):
@@ -206,7 +206,7 @@ def route_after_hub_2(state):
 
 ## Agent Architecture
 
-All agents extend `BaseAgent` (`agents/base_agent.py`):
+All agents extend `BaseAgent` (`src/agents/base_agent.py`):
 
 ```python
 class BaseAgent(ABC):
@@ -251,7 +251,7 @@ Round-1 outputs stand.
 
 ### Research Agents (Parallel Execution)
 
-#### 1. FlightAgent (`agents/flight_agent.py`)
+#### 1. FlightAgent (`src/agents/flight_agent.py`)
 
 **Purpose**: Search for flights matching user intent.
 
@@ -268,9 +268,9 @@ Round-1 outputs stand.
 - Number of stops, duration
 - Departure/arrival airports
 
-**Code Location**: `agents/flight_agent.py`
+**Code Location**: `src/agents/flight_agent.py`
 
-#### 2. HotelAgent (`agents/hotel_agent.py`)
+#### 2. HotelAgent (`src/agents/hotel_agent.py`)
 
 **Purpose**: Find hotels matching destination and budget.
 
@@ -287,9 +287,9 @@ Round-1 outputs stand.
 - Rating, amenities
 - Description
 
-**Code Location**: `agents/hotel_agent.py`
+**Code Location**: `src/agents/hotel_agent.py`
 
-#### 3. ExperienceAgent (`agents/experience_agent.py`)
+#### 3. ExperienceAgent (`src/agents/experience_agent.py`)
 
 **Purpose**: Recommend activities based on user interests, with geocoded locations.
 
@@ -312,9 +312,9 @@ against real inventory.
 - Latitude/longitude (live modes only)
 - Estimated cost
 
-**Code Location**: `agents/experience_agent.py`
+**Code Location**: `src/agents/experience_agent.py`
 
-#### 4. WeatherAgent (`agents/weather_agent.py`)
+#### 4. WeatherAgent (`src/agents/weather_agent.py`)
 
 **Purpose**: Provide weather information for travel dates.
 
@@ -330,9 +330,9 @@ against real inventory.
 - Summary conditions
 - Source label for transparency
 
-**Code Location**: `agents/weather_agent.py`
+**Code Location**: `src/agents/weather_agent.py`
 
-#### 5. VisaSafetyAgent (`agents/visa_safety_agent.py`)
+#### 5. VisaSafetyAgent (`src/agents/visa_safety_agent.py`)
 
 **Purpose**: Provide visa requirements and safety information.
 
@@ -348,11 +348,11 @@ against real inventory.
 - Entry requirements
 - Travel advisories
 
-**Code Location**: `agents/visa_safety_agent.py`
+**Code Location**: `src/agents/visa_safety_agent.py`
 
 ### Coordination Agents
 
-#### 6. CollaborationHubAgent (`agents/collaboration_hub.py`)
+#### 6. CollaborationHubAgent (`src/agents/collaboration_hub.py`)
 
 **Purpose**: Coordinate multi-agent collaboration by analyzing findings and generating targeted messages.
 
@@ -398,9 +398,9 @@ typed conflict objects, which keeps benchmarks reproducible and re-runs grounded
 
 **Model**: `claude-sonnet-4-6` (narrative analysis only; routing is rule-based)
 
-**Code Location**: `agents/collaboration_hub.py`
+**Code Location**: `src/agents/collaboration_hub.py`
 
-#### 7. ConflictLifecycleTracker (`agents/conflicts.py`)
+#### 7. ConflictLifecycleTracker (`src/agents/conflicts.py`)
 
 **Purpose**: Give every conflict a stable identity across rounds so the system can measure convergence vs. oscillation.
 
@@ -413,9 +413,9 @@ typed conflict objects, which keeps benchmarks reproducible and re-runs grounded
 
 **Why It Matters**: Without content-addressed fingerprints, the tracker can't distinguish "same conflict persisting" from "new conflict introduced" — churn becomes invisible.
 
-**Code Location**: `agents/conflicts.py`
+**Code Location**: `src/agents/conflicts.py`
 
-#### 8. HybridConflictDetector (`agents/hybrid_conflict_detector.py`)
+#### 8. HybridConflictDetector (`src/agents/hybrid_conflict_detector.py`)
 
 **Purpose**: Let an LLM propose candidate conflicts beyond what the rules enumerate, with deterministic validation gating.
 
@@ -428,9 +428,9 @@ typed conflict objects, which keeps benchmarks reproducible and re-runs grounded
 
 **Evaluation**: `scripts/eval_hybrid_detection.py` measures precision, recall, false-positive rate, and self-consistency against the rule-based baseline.
 
-**Code Location**: `agents/hybrid_conflict_detector.py`, `scripts/eval_hybrid_detection.py`
+**Code Location**: `src/agents/hybrid_conflict_detector.py`, `scripts/eval_hybrid_detection.py`
 
-#### 9. OptionGeneratorAgent (`agents/option_generator.py`)
+#### 9. OptionGeneratorAgent (`src/agents/option_generator.py`)
 
 **Purpose**: Generate 3 distinct trip variants from refined research.
 
@@ -458,7 +458,7 @@ typed conflict objects, which keeps benchmarks reproducible and re-runs grounded
 
 **Booking URL Generation**:
 ```python
-# Templates from config/api_config.py
+# Templates from src/config/api_config.py
 flight_url = config.flight.booking_url_template.format(
     origin="JFK", destination="ATH", date="2026-07-01"
 )
@@ -483,9 +483,9 @@ experience_url = config.experience.booking_url_template.format(
 - Highlights & trade-offs
 - Budget breakdown
 
-**Code Location**: `agents/option_generator.py`
+**Code Location**: `src/agents/option_generator.py`
 
-#### 10. BudgetGuardrailAgent (`agents/budget_guardrail.py`)
+#### 10. BudgetGuardrailAgent (`src/agents/budget_guardrail.py`)
 
 **Purpose**: Aggregate costs and validate against budget.
 
@@ -500,19 +500,19 @@ experience_url = config.experience.booking_url_template.format(
 
 **Output**: Budget breakdown with validation status.
 
-**Code Location**: `agents/budget_guardrail.py`
+**Code Location**: `src/agents/budget_guardrail.py`
 
 ### Support Agents
 
-#### 11. PersonalisationAgent (`agents/personalisation.py`)
+#### 11. PersonalisationAgent (`src/agents/personalisation.py`)
 
 **Purpose**: Load user profile from DynamoDB or local storage.
 
 **Data**: Previous trips, preferences, budget history
 
-**Code Location**: `agents/personalisation.py`
+**Code Location**: `src/agents/personalisation.py`
 
-#### 12. IntentParserAgent (`agents/intent_parser.py`)
+#### 12. IntentParserAgent (`src/agents/intent_parser.py`)
 
 **Purpose**: Parse natural language query into structured `TravelIntent`.
 
@@ -532,21 +532,21 @@ experience_url = config.experience.booking_url_template.format(
 }
 ```
 
-**Code Location**: `agents/intent_parser.py`
+**Code Location**: `src/agents/intent_parser.py`
 
-#### 13. ItineraryBuilderAgent (`agents/itinerary_builder.py`)
+#### 13. ItineraryBuilderAgent (`src/agents/itinerary_builder.py`)
 
 **Purpose**: Legacy agent for building single itinerary.
 
 **Status**: Still used as fallback, but `OptionGeneratorAgent` is primary.
 
-**Code Location**: `agents/itinerary_builder.py`
+**Code Location**: `src/agents/itinerary_builder.py`
 
 ---
 
 ## Infrastructure Components
 
-### InventoryManager (`agents/inventory.py`)
+### InventoryManager (`src/agents/inventory.py`)
 
 **Purpose**: Manage the three inventory modes (mock/capture/replay) with hash-verified fixtures.
 
@@ -559,9 +559,9 @@ experience_url = config.experience.booking_url_template.format(
 
 **Fixture Format**: Each fixture is a sanitized JSON payload with a SHA-256 content hash recorded in `manifest.json`. Sanitization strips API keys and opaque tokens.
 
-**Code Location**: `agents/inventory.py`
+**Code Location**: `src/agents/inventory.py`
 
-### MetricsCollector (`metrics/collector.py`)
+### MetricsCollector (`src/metrics/collector.py`)
 
 **Purpose**: Record benchmark sessions and compute aggregate metrics.
 
@@ -579,9 +579,9 @@ experience_url = config.experience.booking_url_template.format(
 - `conflict_lifecycle.csv`: Per-conflict identity + transitions
 - `hybrid_candidates.csv`: LLM candidate isolation counts
 
-**Code Location**: `metrics/collector.py`
+**Code Location**: `src/metrics/collector.py`
 
-### TokenTracker (`metrics/token_tracker.py`)
+### TokenTracker (`src/metrics/token_tracker.py`)
 
 **Purpose**: Per-model token usage and cost tracking.
 
@@ -589,13 +589,13 @@ experience_url = config.experience.booking_url_template.format(
 - Cost computation uses per-model pricing rates; unknown models fall back to Sonnet rates with a warning
 - Conservation regression test ensures no tokens are silently dropped
 
-**Code Location**: `metrics/token_tracker.py`
+**Code Location**: `src/metrics/token_tracker.py`
 
 ---
 
 ## Configuration System
 
-### Centralized API Configuration (`config/api_config.py`)
+### Centralized API Configuration (`src/config/api_config.py`)
 
 All external API credentials managed through Pydantic models:
 
@@ -606,7 +606,7 @@ config = get_api_config()
 llm_config = config.llm  # LLMConfig
 ```
 
-### Runtime Behavior Settings (`config/settings.py`)
+### Runtime Behavior Settings (`src/config/settings.py`)
 
 Separate from API credentials — controls *how* the system behaves:
 
@@ -653,7 +653,7 @@ LANGCHAIN_TRACING_V2=true
 
 ## API Layer
 
-### FastAPI Application (`api/main.py`)
+### FastAPI Application (`src/api/main.py`)
 
 **Collaborative Endpoints**:
 
@@ -696,7 +696,7 @@ Real-time streaming of agent progress.
 
 **Event Types**: `agent_update`, `collaboration`, `options_ready`
 
-**Code Location**: `api/main.py`
+**Code Location**: `src/api/main.py`
 
 ### Session Management
 
@@ -1043,7 +1043,7 @@ Agents run on a tiered selection: `claude-sonnet-4-6` for reasoning/synthesis-he
 
 ### Cost estimation
 
-Costs are estimated from per-model token usage at published Anthropic rates. Session estimates are computed by `metrics/token_tracker.py`, which sums per-model costs so Haiku tokens are never priced at Sonnet rates.
+Costs are estimated from per-model token usage at published Anthropic rates. Session estimates are computed by `src/metrics/token_tracker.py`, which sums per-model costs so Haiku tokens are never priced at Sonnet rates.
 
 ### Benchmark Commands
 

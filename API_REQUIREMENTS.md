@@ -43,12 +43,12 @@ ANTHROPIC_API_KEY=sk-ant-xxxxx  # REQUIRED
 **Get API Key**: https://console.anthropic.com
 
 **Code Location**:
-- `agents/intent_parser.py`
-- `agents/collaboration_hub.py`
-- `agents/option_generator.py`
+- `src/agents/intent_parser.py`
+- `src/agents/collaboration_hub.py`
+- `src/agents/option_generator.py`
 - All use: `Anthropic(api_key=config.llm.api_key)`
 
-**Token Cost Tracking**: All calls are tracked per-model via `metrics/token_tracker.py`. Session-level cost estimates appear in benchmark output. Unknown models fall back to Sonnet pricing rates.
+**Token Cost Tracking**: All calls are tracked per-model via `src/metrics/token_tracker.py`. Session-level cost estimates appear in benchmark output. Unknown models fall back to Sonnet pricing rates.
 
 ---
 
@@ -107,7 +107,7 @@ SERPAPI_API_KEY=your-key
 
 **Get API Key**: https://serpapi.com (Free tier: 100 searches/month)
 
-**Code Location**: `agents/flight_agent.py`
+**Code Location**: `src/agents/flight_agent.py`
 
 ---
 
@@ -174,7 +174,7 @@ NUITEE_API_KEY=your-key
 
 **Get API Key**: https://nuitee.com or https://liteapi.travel (Sandbox key available)
 
-**Code Location**: `agents/hotel_agent.py`
+**Code Location**: `src/agents/hotel_agent.py`
 
 ---
 
@@ -224,7 +224,7 @@ OPENWEATHER_API_KEY=your-key
 
 **Get API Key**: https://openweathermap.org/api (Free tier + One Call subscription)
 
-**Code Location**: `agents/weather_agent.py`, `agents/experience_agent.py` (geocoding)
+**Code Location**: `src/agents/weather_agent.py`, `src/agents/experience_agent.py` (geocoding)
 
 ---
 
@@ -259,13 +259,13 @@ f"{destination} travel safety 2026"
 }
 ```
 
-**Code Location**: `agents/visa_safety_agent.py`
+**Code Location**: `src/agents/visa_safety_agent.py`
 
 ---
 
 ## Configuration Files
 
-### External API credentials — `config/api_config.py`:
+### External API credentials — `src/config/api_config.py`:
 
 ```python
 from config import get_api_config
@@ -276,7 +276,7 @@ config = get_api_config()
 print(f"Default model: {config.llm.default_model}")
 ```
 
-### Runtime behavior settings — `config/settings.py`:
+### Runtime behavior settings — `src/config/settings.py`:
 
 ```python
 from config.settings import get_settings

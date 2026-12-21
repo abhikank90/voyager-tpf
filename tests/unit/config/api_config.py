@@ -112,7 +112,7 @@ class LLMConfig(BaseModel):
     #                              official ID and pins the exact model version.
     #
     # If you add a new model ID here, you MUST also add its pricing entry in
-    # metrics/token_tracker.MODEL_PRICING, otherwise session cost estimates
+    # src/metrics/token_tracker.MODEL_PRICING, otherwise session cost estimates
     # will silently fall back to Sonnet rates and log a warning.
     # ──────────────────────────────────────────────────────────────────────────
 

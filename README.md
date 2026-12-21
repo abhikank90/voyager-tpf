@@ -262,8 +262,8 @@ A real trace from the live capture benchmark (Greece, $2,000, beaches and local 
 
 **The application around the pattern:** Voyager is a full-stack travel planner producing three trip variants (budget / balanced / premium) with day-by-day itineraries and booking links.
 
-- **Backend:** Python 3.11+, FastAPI, LangGraph state machine (`graph/travel_graph.py`) — nodes: `personalisation → intent_parser → research_round_1 → collaboration_hub_1 → [research_round_2 → collaboration_hub_2 → research_round_3] → final_conflict_audit → budget_guardrail → option_generator`, with conditional edges short-circuiting refinement when no conflicts fire.
-- **Agents (11):** five parallel research agents (flight/SerpApi, hotel/Nuitee, experience/Claude+geocoding, weather/OpenWeather, visa-safety/DuckDuckGo), the Collaboration Hub, a budget guardrail (hard correctness gate, ≤2 retries), option generator, personalisation, intent parser, itinerary builder. All share a typed `TravelState` (`graph/state.py`).
+- **Backend:** Python 3.11+, FastAPI, LangGraph state machine (`src/graph/travel_graph.py`) — nodes: `personalisation → intent_parser → research_round_1 → collaboration_hub_1 → [research_round_2 → collaboration_hub_2 → research_round_3] → final_conflict_audit → budget_guardrail → option_generator`, with conditional edges short-circuiting refinement when no conflicts fire.
+- **Agents (11):** five parallel research agents (flight/SerpApi, hotel/Nuitee, experience/Claude+geocoding, weather/OpenWeather, visa-safety/DuckDuckGo), the Collaboration Hub, a budget guardrail (hard correctness gate, ≤2 retries), option generator, personalisation, intent parser, itinerary builder. All share a typed `TravelState` (`src/graph/state.py`).
 - **Infrastructure:** conflict lifecycle tracker (content-addressed fingerprints), inventory manager (mock/capture/replay with hash-verified fixtures), metrics collector (session recording + aggregation), per-model token cost tracker.
 - **AI:** Anthropic Claude — `claude-sonnet-4-6` for synthesis and hub/option generation, `claude-haiku-4-5-20251001` for the flight, hotel, and visa/safety research agents.
 - **Frontend:** React 18 + TypeScript + Vite + Tailwind; live collaboration feed renders hub messages and per-round agent activity over WebSocket.
@@ -316,7 +316,7 @@ Known limitations: resolution depends on a satisfiable option space (67% of real
 Roadmap:
 
 - **Adaptive constraint relaxation** — when an agent reports `no_qualifying_option`, widen the constraint (e.g., 25km → 50km radius) or escalate to the user rather than re-attempting the same impossible constraint.
-- **LLM-augmented conflict detection** — the hybrid detector (`agents/hybrid_conflict_detector.py`, flag-gated) lets an LLM propose candidate conflicts beyond the typed registry; deterministic validators gate routing authority. Current eval: perfect self-consistency, catches 3/3 rule-invisible conflict classes (visa timing, dietary, budget sums), but 0/10 candidates pass validation — the validators for those classes don't exist yet.
+- **LLM-augmented conflict detection** — the hybrid detector (`src/agents/hybrid_conflict_detector.py`, flag-gated) lets an LLM propose candidate conflicts beyond the typed registry; deterministic validators gate routing authority. Current eval: perfect self-consistency, catches 3/3 rule-invisible conflict classes (visa timing, dietary, budget sums), but 0/10 candidates pass validation — the validators for those classes don't exist yet.
 - **Validators for LLM-proposed conflict types** — write deterministic validators for visa lead-time, dietary preference, and budget component-sum classes, then re-measure the validated_extra rate.
 - **Pattern extraction** — the hub, message protocol, and selective re-execution as a reusable LangGraph library independent of the travel domain.
 

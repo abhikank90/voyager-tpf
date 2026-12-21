@@ -548,7 +548,7 @@ Replay mode is designed for reproducibility:
   Replaying on any later day recomputes the same query ids and finds the same
   fixtures. (Previously, capture and replay had to run the same day.)
 - **Pinned decoding.** All agents run at temperature 0 in replay mode via the
-  central `effective_temperature()` resolver (config/settings.py); override
+  central `effective_temperature()` resolver (src/config/settings.py); override
   with `VOYAGER_TEMPERATURE_OVERRIDE`. Mock/capture/app keep tuned defaults.
 - **Live LLM, offline inventory.** Inventory APIs are served from fixtures,
   but Anthropic calls are live — a valid `ANTHROPIC_API_KEY` is required.

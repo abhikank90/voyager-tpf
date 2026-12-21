@@ -1,6 +1,6 @@
 """Every LLM-calling agent must attribute its tokens to a component (Task 10 finding).
 
-The bug: `agents/intent_parser.py` wraps its ChatAnthropic in
+The bug: `src/agents/intent_parser.py` wraps its ChatAnthropic in
 ``.with_structured_output()``, which hides the token callback from
 ``BaseAgent._label_token_callbacks``, so the parser's usage never reached
 ``per_component_usage``. The fix labels the callback at construction; these tests

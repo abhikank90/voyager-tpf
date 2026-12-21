@@ -25,7 +25,7 @@ CTL_ROWS = [
     ("Montreal", 1500, 1, 4),
 ]
 
-# Option generator's food/misc for the budget option (agents/option_generator.py).
+# Option generator's food/misc for the budget option (src/agents/option_generator.py).
 FOOD_PER_NIGHT = 25
 MISC = 100
 

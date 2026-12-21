@@ -59,7 +59,7 @@ single agent best positioned to resolve it; only that agent re-runs.
 **Decision.** Each conflict type names a single responsible agent (e.g., for
 `location_mismatch`, the hotel moves toward the activities — the activities do
 not move toward the hotel). That mapping lives in one place
-(`CONFLICT_RESOLVER` in `agents/conflicts.py`): the hub routes each type's
+(`CONFLICT_RESOLVER` in `src/agents/conflicts.py`): the hub routes each type's
 feedback message to it, and Round 3 re-runs exactly that same resolver.
 
 **Why.** Bidirectional messages ("hotel, move near the activities" +
