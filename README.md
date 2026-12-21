@@ -341,4 +341,4 @@ Voyager is an open-source research project maintained by a single developer.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE.txt](LICENSE.txt).
