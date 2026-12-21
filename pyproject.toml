@@ -1,5 +1,5 @@
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
@@ -10,6 +10,8 @@ name = "voyager-tpf"
 version = "1.4.2"
 description = "Multi-agent AI travel planner powered by LangGraph and LangSmith"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE.txt"]
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.111.0",
