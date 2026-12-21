@@ -28,8 +28,9 @@ import sys
 import zipfile
 from pathlib import Path
 
-# Make the project root importable when run directly.
+# Make the project root and the src/ packages importable when run directly.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from scripts.build_h2c_packets import SCORE_HEADER  # noqa: E402
 

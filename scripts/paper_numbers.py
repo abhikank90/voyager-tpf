@@ -21,8 +21,9 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from statistics import median
 
-# Make the project root importable when run directly (python scripts/paper_numbers.py).
+# Make the project root and the src/ packages importable when run directly (python scripts/paper_numbers.py).
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from scripts.paper_stats import (
     bootstrap_mean_diff,

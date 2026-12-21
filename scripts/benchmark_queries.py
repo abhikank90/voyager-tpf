@@ -27,8 +27,9 @@ import os
 import sys
 from pathlib import Path
 
-# Make project root importable
+# Make project root and the src/ packages importable
 sys.path.insert(0, str(Path(__file__).parent.parent))
+sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
 from config.settings import get_settings, reload_settings  # noqa: E402
 

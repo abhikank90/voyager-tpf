@@ -37,6 +37,7 @@ from anthropic import Anthropic
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "src"))
 
 DEFAULT_PATH = ROOT / "results" / "v1.5" / "model_manifest.json"
 CANARY_MAX_TOKENS = 64

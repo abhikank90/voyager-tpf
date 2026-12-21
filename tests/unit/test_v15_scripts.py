@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 from scripts.build_h2c_packets import allocate, build, eligible, render_packet  # noqa: E402
 from scripts.model_manifest import CANARIES, compare_snapshots, instability  # noqa: E402

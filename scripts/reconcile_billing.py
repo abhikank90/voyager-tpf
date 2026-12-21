@@ -47,8 +47,9 @@ from collections import defaultdict
 from datetime import date, datetime
 from pathlib import Path
 
-# Make the project root importable when run directly.
+# Make the project root and the src/ packages importable when run directly.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 THRESHOLD_PCT = 1.0
 
