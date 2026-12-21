@@ -470,6 +470,6 @@ def _safe_serialize(obj):
 
 
 # Serve built frontend in production
-FRONTEND_BUILD = os.path.join(os.path.dirname(__file__), "..", "frontend", "dist")
+FRONTEND_BUILD = os.path.join(os.path.dirname(__file__), "..", "..", "frontend", "dist")
 if os.path.exists(FRONTEND_BUILD):
     app.mount("/", StaticFiles(directory=FRONTEND_BUILD, html=True), name="frontend")

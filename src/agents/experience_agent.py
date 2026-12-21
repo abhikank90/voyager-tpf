@@ -12,7 +12,7 @@ from .base_agent import BaseAgent
 from .http_retry import request_with_retries
 from .trip_window import RULE_MONTH
 
-DESTINATIONS_DB = Path(__file__).parent.parent / "data" / "knowledge_base" / "destinations.json"
+DESTINATIONS_DB = Path(__file__).parent.parent.parent / "data" / "knowledge_base" / "destinations.json"
 
 # Free OpenWeather geocoding endpoint — no API key required. Used to attach
 # real coordinates to each experience from its human-readable `location` string

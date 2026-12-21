@@ -24,9 +24,10 @@ from typing import Any
 
 from agents.conflicts import CONFLICT_ROUTE
 
-_METRICS_DIR = Path(__file__).parent
+_REPO_ROOT = Path(__file__).parent.parent.parent
+_METRICS_DIR = _REPO_ROOT / "metrics"
 _SESSIONS_FILE = _METRICS_DIR / "sessions.jsonl"
-_RESULTS_DIR = Path(__file__).parent.parent / "results"
+_RESULTS_DIR = _REPO_ROOT / "results"
 _RESULTS_SCHEMA_VERSION = "2"
 _RESEARCH_AGENTS_COUNT = 5
 
