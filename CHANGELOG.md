@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.3] - Unreleased
+
+Packaging release over v1.5.2. No agent behaviour, fixtures, results or
+measured numbers changed.
+
+### Changed
+
+- Package code moved under `src/` (`src/agents`, `src/api`, `src/config`,
+  `src/graph`, `src/langsmith_custom`, `src/metrics`). Import paths are
+  unchanged once the package is installed. The `metrics/*.jsonl` captures stay
+  where they were.
+- `LICENSE` renamed to `LICENSE.txt`. The MIT license is now declared in the
+  package metadata and shipped with the wheel (requires hatchling 1.27 or later).
+- Scripts and tests add `src/` to their import path, so they run from a plain
+  checkout as well as an installed environment.
+- The API Docker image copies the full project before installing it.
+- Documentation file references point at the new `src/` paths.
+
 ## [1.5.2] - 2026-12-02
 
 Reporting release over v1.5.1. No session data, fixtures, agent code,
