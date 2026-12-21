@@ -3,7 +3,14 @@ requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["agents", "api", "config", "graph", "metrics", "langsmith_custom"]
+packages = [
+    "src/agents",
+    "src/api",
+    "src/config",
+    "src/graph",
+    "src/metrics",
+    "src/langsmith_custom",
+]
 
 [project]
 name = "voyager-tpf"
@@ -47,6 +54,7 @@ analysis = [
 [tool.ruff]
 line-length = 120
 target-version = "py311"
+src = [".", "src"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP"]
