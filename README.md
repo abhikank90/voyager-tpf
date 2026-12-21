@@ -172,6 +172,8 @@ The 5 post-refinement introductions (0.42/query) are a behavior invisible to ear
 
 Full mode is *cheaper and faster* than baseline on real inventory ($0.1165 vs $0.1207, 145.0s vs 154.4s) — the hub's selective re-execution skips untargeted agents, and 2/12 queries had no conflicts at all (no refinement rounds needed).
 
+**Evaluation data (v1.5):** [10.5281/zenodo.25501517](https://doi.org/10.5281/zenodo.25501517), the full results/v1.5 run outputs, archived on Zenodo.
+
 ### Reproduce
 
 One command reruns the published replay benchmark and checks the outputs
